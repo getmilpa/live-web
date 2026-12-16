@@ -129,7 +129,7 @@ test('the remote runtime replaces milpaDataTable through the explicit replace pa
   const calls = p.startAlpine();
   assert.deepEqual(
     calls.map(([name]) => name),
-    ['milpaField', 'milpaCheckbox', 'milpaDataTable', 'milpaAutocomplete', 'milpaFieldRemote', 'milpaComponent'],
+    ['milpaField', 'milpaCheckbox', 'milpaDataTable', 'milpaAutocomplete', 'milpaFieldRemote', 'milpaCheckboxRemote', 'milpaComponent'],
     'the replaced name keeps its slot; new names queue after the built-ins',
   );
   const tables = calls.filter(([name]) => name === 'milpaDataTable');
@@ -153,7 +153,7 @@ test('the second copy of the remote runtime is refused with a warning; the repla
   const calls = p.startAlpine();
   assert.deepEqual(
     calls.map(([name]) => name),
-    ['milpaField', 'milpaCheckbox', 'milpaDataTable', 'milpaAutocomplete', 'milpaFieldRemote', 'milpaComponent'],
+    ['milpaField', 'milpaCheckbox', 'milpaDataTable', 'milpaAutocomplete', 'milpaFieldRemote', 'milpaCheckboxRemote', 'milpaComponent'],
     'each factory bound once',
   );
 });
@@ -306,4 +306,48 @@ test('storage none keeps edits ephemeral and remounts the server value without t
   await remembered.change('remember me');
   await remembered.reset();
   assert.deepEqual([reads, writes, removals], [1, 1, 1]);
+});
+
+test('Wave B remote factories: dataTable sortMark and storage none, autocomplete init/error, checkbox remote', async () => {
+  const boot = { textContent: JSON.stringify({ endpoint: '/live', sessionId: 's', csrfToken: 't' }) };
+  const p = page({ 'milpa-live-boot': boot });
+  let reads = 0, writes = 0;
+  p.sandbox.localStorage = { getItem() { reads++; return null; }, setItem() { writes++; } };
+  p.load(LOCAL);
+  p.load(REMOTE);
+  const factories = Object.fromEntries(p.startAlpine());
+
+  const dt = factories.milpaDataTable({
+    componentId: 'tbl',
+    persistKey: 'tbl-key',
+    storage: 'none',
+    initialState: { sortBy: 'name', sortDirection: 'desc' },
+  });
+  dt.init();
+  dt.remember();
+  assert.equal(dt.sortMark('name'), '↓');
+  assert.equal(dt.sortMark('other'), '');
+  assert.deepEqual([reads, writes], [0, 0], 'storage: none skips browser storage in remote dataTable');
+
+  const ac = factories.milpaAutocomplete({
+    componentId: 'ac',
+    initialState: { error: 'Required' },
+  });
+  assert.equal(typeof ac.init, 'function');
+  assert.equal(ac.error, 'Required');
+
+  const sent = [];
+  p.sandbox.MilpaLive.transport = (b, body) => {
+    sent.push(body);
+    return { status: 200, data: { state: '<signed next/>', data: { checked: true, error: null }, effects: [] } };
+  };
+  const cb = factories.milpaCheckboxRemote({ componentId: 'chk', initialState: { checked: false } });
+  const env = { textContent: '<signed init/>' };
+  cb.$root = { querySelector: () => env, contains: () => false };
+  await cb.toggle(true);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].action, 'change');
+  assert.equal(sent[0].payload.checked, true);
+  assert.equal(cb.checked, true);
+  assert.equal(env.textContent, '<signed next/>');
 });

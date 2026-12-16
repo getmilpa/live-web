@@ -2,11 +2,11 @@
 {block body}
 <div {$rootAttrs|noescape}>
 {$labelHtml|noescape}
-<div class="mui-selection-tray" x-show="selected.length" x-cloak>
+<div class="mui-cluster mui-cluster--sm mui-selection-tray" x-show="selected.length" x-cloak>
 <template x-for="item in selected" :key="item.value">
 <span class="mui-badge mui-badge--accent">
 <span x-text="item.label"></span>
-<button class="mui-badge__remove" type="button" aria-label="{$t.remove}" @click="remove(item)">x</button>
+<button class="mui-btn mui-btn--ghost mui-btn--sm mui-badge__remove" type="button" aria-label="{$t.remove}" @click="remove(item)">x</button>
 </span>
 </template>
 </div>

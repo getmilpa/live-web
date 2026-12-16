@@ -105,18 +105,19 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
                 // four primitives that HAVE words receive them; passing an empty array to the other
                 // seven would say they have some and lost them.
                 $t = $this->words->for($contract, $this->locale);
+                $baseRoot = $this->client->rootAttributes($contract, $state);
                 $html = match ($contract->name) {
-                    'dashboard-shell' => $this->shell($state->componentId, $stateEnvelope, $state->meta, $request->props, $t),
-                    'dashboard-sidebar' => $this->sidebar($state->componentId, $stateEnvelope, $state->meta, $request->props, $t),
-                    'dashboard-main' => $this->main($state->componentId, $stateEnvelope, $state->meta, $request->props),
-                    'dashboard-topbar' => $this->topbar($state->componentId, $stateEnvelope, $state->meta, $request->props, $t),
-                    'dashboard-grid' => $this->grid($state->componentId, $stateEnvelope, $state->meta, $request->props),
-                    'dashboard-panel' => $this->panel($state->componentId, $stateEnvelope, $state->meta, $request->props),
-                    'dashboard-page-header' => $this->pageHeader($state->componentId, $stateEnvelope, $state->meta, $request->props),
-                    'dashboard-action-button' => $this->actionButton($state->componentId, $stateEnvelope, $state->meta, $request->props),
-                    'dashboard-alert-list' => $this->alertList($state->componentId, $stateEnvelope, $state->meta, $request->props),
-                    'metric-card' => $this->metric($state->componentId, $stateEnvelope, $state->data, $state->meta, $request->props),
-                    'data-table' => $this->table($state->componentId, $stateEnvelope, $state->data, $state->meta, $request->props, $t),
+                    'dashboard-shell' => $this->shell($state->componentId, $stateEnvelope, $state->meta, $request->props, $t, $baseRoot),
+                    'dashboard-sidebar' => $this->sidebar($state->componentId, $stateEnvelope, $state->meta, $request->props, $t, $baseRoot),
+                    'dashboard-main' => $this->main($state->componentId, $stateEnvelope, $state->meta, $request->props, $baseRoot),
+                    'dashboard-topbar' => $this->topbar($state->componentId, $stateEnvelope, $state->meta, $request->props, $t, $baseRoot),
+                    'dashboard-grid' => $this->grid($state->componentId, $stateEnvelope, $state->meta, $request->props, $baseRoot),
+                    'dashboard-panel' => $this->panel($state->componentId, $stateEnvelope, $state->meta, $request->props, $baseRoot),
+                    'dashboard-page-header' => $this->pageHeader($state->componentId, $stateEnvelope, $state->meta, $request->props, $baseRoot),
+                    'dashboard-action-button' => $this->actionButton($state->componentId, $stateEnvelope, $state->meta, $request->props, $baseRoot),
+                    'dashboard-alert-list' => $this->alertList($state->componentId, $stateEnvelope, $state->meta, $request->props, $baseRoot),
+                    'metric-card' => $this->metric($state->componentId, $stateEnvelope, $state->data, $state->meta, $request->props, $baseRoot),
+                    'data-table' => $this->table($state->componentId, $stateEnvelope, $state->data, $state->meta, $request->props, $t, $baseRoot),
                 };
 
                 return new RenderResult(
@@ -132,9 +133,10 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
     /**
      * @param array<string, mixed>  $meta
      * @param array<string, mixed>  $props
-     * @param array<string, string> $t     The component's own words, already resolved for this page.
+     * @param array<string, string> $t        The component's own words, already resolved for this page.
+     * @param array<string, string> $baseRoot
      */
-    private function shell(string $id, string $stateEnvelope, array $meta, array $props, array $t): string
+    private function shell(string $id, string $stateEnvelope, array $meta, array $props, array $t, array $baseRoot): string
     {
         $mainId = (string) ($props['mainId'] ?? $id . '-main');
 
@@ -142,13 +144,13 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
             't' => $t,
             'componentId' => $id,
             'stateEnvelope' => $stateEnvelope,
-            'rootAttrs' => Html::attrs([
+            'rootAttrs' => Html::attrs(array_merge($baseRoot, [
                 'class' => 'mui-shell',
                 'data-milpa-component-id' => $id,
                 'data-density' => (string) ($meta['density'] ?? 'comfortable'),
                 'x-data' => '{ navOpen: false }',
                 ':class' => "navOpen ? 'mui-shell--nav-open' : ''",
-            ]),
+            ])),
             'mainId' => $mainId,
             'childrenHtml' => $this->children($props),
         ]);
@@ -157,9 +159,10 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
     /**
      * @param array<string, mixed>  $meta
      * @param array<string, mixed>  $props
-     * @param array<string, string> $t     The component's own words, already resolved for this page.
+     * @param array<string, string> $t        The component's own words, already resolved for this page.
+     * @param array<string, string> $baseRoot
      */
-    private function sidebar(string $id, string $stateEnvelope, array $meta, array $props, array $t): string
+    private function sidebar(string $id, string $stateEnvelope, array $meta, array $props, array $t, array $baseRoot): string
     {
         $items = DashboardViewModelFields::list($meta, $props, 'items');
         $active = DashboardViewModelFields::string($meta, $props, 'active');
@@ -185,12 +188,12 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
             't' => $t,
             'componentId' => $id,
             'stateEnvelope' => $stateEnvelope,
-            'rootAttrs' => Html::attrs([
+            'rootAttrs' => Html::attrs(array_merge($baseRoot, [
                 'class' => 'mui-sidebar',
                 'id' => (string) ($meta['id'] ?? $id),
                 'aria-label' => $t['nav_label'] ?? 'Main',
                 'data-milpa-component-id' => $id,
-            ]),
+            ])),
             'brand' => DashboardViewModelFields::string($meta, $props, 'brand', 'Milpa'),
             'sectionId' => $id . '-section',
             'itemsHtml' => implode("\n", $html),
@@ -199,19 +202,20 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
     }
 
     /**
-     * @param array<string, mixed> $meta
-     * @param array<string, mixed> $props
+     * @param array<string, mixed>  $meta
+     * @param array<string, mixed>  $props
+     * @param array<string, string> $baseRoot
      */
-    private function main(string $id, string $stateEnvelope, array $meta, array $props): string
+    private function main(string $id, string $stateEnvelope, array $meta, array $props, array $baseRoot): string
     {
         return $this->templates->render('components/dashboard-main.latte', [
             'componentId' => $id,
             'stateEnvelope' => $stateEnvelope,
-            'rootAttrs' => Html::attrs([
+            'rootAttrs' => Html::attrs(array_merge($baseRoot, [
                 'class' => 'mui-shell__main mui-shell__main--wide',
                 'id' => (string) ($meta['id'] ?? $id),
                 'data-milpa-component-id' => $id,
-            ]),
+            ])),
             'childrenHtml' => $this->children($props),
         ]);
     }
@@ -219,9 +223,10 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
     /**
      * @param array<string, mixed>  $meta
      * @param array<string, mixed>  $props
-     * @param array<string, string> $t     The component's own words, already resolved for this page.
+     * @param array<string, string> $t        The component's own words, already resolved for this page.
+     * @param array<string, string> $baseRoot
      */
-    private function topbar(string $id, string $stateEnvelope, array $meta, array $props, array $t): string
+    private function topbar(string $id, string $stateEnvelope, array $meta, array $props, array $t, array $baseRoot): string
     {
         $eyebrow = DashboardViewModelFields::string($meta, $props, 'eyebrow');
         $title = DashboardViewModelFields::string($meta, $props, 'title');
@@ -232,7 +237,7 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
             't' => $t,
             'componentId' => $id,
             'stateEnvelope' => $stateEnvelope,
-            'rootAttrs' => Html::attrs(['class' => 'mui-topbar', 'data-milpa-component-id' => $id]),
+            'rootAttrs' => Html::attrs(array_merge($baseRoot, ['class' => 'mui-topbar', 'data-milpa-component-id' => $id])),
             'toggleAttrs' => Html::attrs([
                 'class' => 'mui-btn mui-btn--ghost mui-btn--icon mui-topbar__nav-toggle',
                 'type' => 'button',
@@ -256,28 +261,32 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
     }
 
     /**
-     * @param array<string, mixed> $meta
-     * @param array<string, mixed> $props
+     * @param array<string, mixed>  $meta
+     * @param array<string, mixed>  $props
+     * @param array<string, string> $baseRoot
      */
-    private function grid(string $id, string $stateEnvelope, array $meta, array $props): string
+    private function grid(string $id, string $stateEnvelope, array $meta, array $props, array $baseRoot): string
     {
+        $cols = max(1, (int) ($meta['columns'] ?? 3));
+
         return $this->templates->render('components/dashboard-grid.latte', [
             'componentId' => $id,
             'stateEnvelope' => $stateEnvelope,
-            'rootAttrs' => Html::attrs([
-                'class' => 'mcl-dashboard-grid',
-                'style' => '--mcl-grid-columns: ' . max(1, (int) ($meta['columns'] ?? 3)),
+            'rootAttrs' => Html::attrs(array_merge($baseRoot, [
+                'class' => 'mui-dashboard-grid',
+                'style' => 'display:grid;gap:var(--mui-space-4,1rem);grid-template-columns:repeat(' . $cols . ',minmax(0,1fr));--mui-grid-columns:' . $cols,
                 'data-milpa-component-id' => $id,
-            ]),
+            ])),
             'childrenHtml' => $this->children($props),
         ]);
     }
 
     /**
-     * @param array<string, mixed> $meta
-     * @param array<string, mixed> $props
+     * @param array<string, mixed>  $meta
+     * @param array<string, mixed>  $props
+     * @param array<string, string> $baseRoot
      */
-    private function panel(string $id, string $stateEnvelope, array $meta, array $props): string
+    private function panel(string $id, string $stateEnvelope, array $meta, array $props, array $baseRoot): string
     {
         $title = DashboardViewModelFields::string($meta, $props, 'title');
         $description = DashboardViewModelFields::string($meta, $props, 'description');
@@ -290,7 +299,7 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
                 $header[] = '<h2 class="mui-card__title">' . Html::escape($title) . '</h2>';
             }
             if ($description !== '') {
-                $header[] = '<p class="mcl-card-description">' . Html::escape($description) . '</p>';
+                $header[] = '<p class="mui-card__desc">' . Html::escape($description) . '</p>';
             }
             $header[] = '</div>';
             $header[] = '</header>';
@@ -299,22 +308,23 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
         return $this->templates->render('components/dashboard-panel.latte', [
             'componentId' => $id,
             'stateEnvelope' => $stateEnvelope,
-            'rootAttrs' => Html::attrs([
-                'class' => 'mui-card mui-card--compact mcl-panel',
-                'style' => '--mcl-panel-span: ' . $span,
+            'rootAttrs' => Html::attrs(array_merge($baseRoot, [
+                'class' => 'mui-card mui-card--compact',
+                'style' => 'grid-column:span ' . $span . ';--mui-panel-span:' . $span,
                 'data-tone' => (string) ($meta['tone'] ?? 'default'),
                 'data-milpa-component-id' => $id,
-            ]),
+            ])),
             'headerHtml' => implode("\n", $header),
             'childrenHtml' => $this->children($props),
         ]);
     }
 
     /**
-     * @param array<string, mixed> $meta
-     * @param array<string, mixed> $props
+     * @param array<string, mixed>  $meta
+     * @param array<string, mixed>  $props
+     * @param array<string, string> $baseRoot
      */
-    private function pageHeader(string $id, string $stateEnvelope, array $meta, array $props): string
+    private function pageHeader(string $id, string $stateEnvelope, array $meta, array $props, array $baseRoot): string
     {
         $eyebrow = DashboardViewModelFields::string($meta, $props, 'eyebrow');
         $description = DashboardViewModelFields::string($meta, $props, 'description');
@@ -323,57 +333,64 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
         return $this->templates->render('components/dashboard-page-header.latte', [
             'componentId' => $id,
             'stateEnvelope' => $stateEnvelope,
-            'rootAttrs' => Html::attrs([
+            'rootAttrs' => Html::attrs(array_merge($baseRoot, [
                 'class' => 'mui-page-header',
                 'data-milpa-component-id' => $id,
-            ]),
-            'eyebrowHtml' => $eyebrow !== '' ? '<p class="mui-page-header__eyebrow">' . Html::escape($eyebrow) . '</p>' : '',
+            ])),
+            'eyebrowHtml' => $eyebrow !== '' ? '<p class="mui-badge mui-badge--secondary">' . Html::escape($eyebrow) . '</p>' : '',
             'title' => $title,
-            'descriptionHtml' => $description !== '' ? '<p class="mui-page-header__description">' . Html::escape($description) . '</p>' : '',
+            'descriptionHtml' => $description !== '' ? '<p class="mui-page-header__desc">' . Html::escape($description) . '</p>' : '',
         ]);
     }
 
     /**
-     * @param array<string, mixed> $meta
-     * @param array<string, mixed> $props
+     * @param array<string, mixed>  $meta
+     * @param array<string, mixed>  $props
+     * @param array<string, string> $baseRoot
      */
-    private function actionButton(string $id, string $stateEnvelope, array $meta, array $props): string
+    private function actionButton(string $id, string $stateEnvelope, array $meta, array $props, array $baseRoot): string
     {
-        $variant = $this->buttonToken(DashboardViewModelFields::string($meta, $props, 'variant', 'ghost'), ['ghost', 'primary'], 'ghost');
-        $size = $this->buttonToken((string) ($meta['size'] ?? 'sm'), ['sm'], 'sm');
+        $variant = $this->buttonToken(DashboardViewModelFields::string($meta, $props, 'variant', 'ghost'), ['primary', 'secondary', 'ghost', 'danger', 'subtle'], 'ghost');
+        $size = $this->buttonToken((string) ($meta['size'] ?? 'sm'), ['sm', 'md', 'lg'], 'sm');
         $type = $this->buttonToken((string) ($meta['type'] ?? 'button'), ['button', 'submit', 'reset'], 'button');
 
         return $this->templates->render('components/dashboard-action-button.latte', [
             'componentId' => $id,
             'stateEnvelope' => $stateEnvelope,
-            'buttonAttrs' => Html::attrs([
+            'buttonAttrs' => Html::attrs(array_merge($baseRoot, [
                 'class' => 'mui-btn mui-btn--' . $variant . ' mui-btn--' . $size,
                 'type' => $type,
                 'data-milpa-component-id' => $id,
-            ]),
+            ])),
             'label' => DashboardViewModelFields::string($meta, $props, 'label'),
         ]);
     }
 
     /**
-     * @param array<string, mixed> $meta
-     * @param array<string, mixed> $props
+     * @param array<string, mixed>  $meta
+     * @param array<string, mixed>  $props
+     * @param array<string, string> $baseRoot
      */
-    private function alertList(string $id, string $stateEnvelope, array $meta, array $props): string
+    private function alertList(string $id, string $stateEnvelope, array $meta, array $props, array $baseRoot): string
     {
         return $this->templates->render('components/dashboard-alert-list.latte', [
             'componentId' => $id,
             'stateEnvelope' => $stateEnvelope,
+            'rootAttrs' => Html::attrs(array_merge($baseRoot, [
+                'class' => 'mui-stack',
+                'data-milpa-component-id' => $id,
+            ])),
             'items' => DashboardViewModelFields::list($meta, $props, 'items'),
         ]);
     }
 
     /**
-     * @param array<string, mixed> $data
-     * @param array<string, mixed> $meta
-     * @param array<string, mixed> $props
+     * @param array<string, mixed>  $data
+     * @param array<string, mixed>  $meta
+     * @param array<string, mixed>  $props
+     * @param array<string, string> $baseRoot
      */
-    private function metric(string $id, string $stateEnvelope, array $data, array $meta, array $props): string
+    private function metric(string $id, string $stateEnvelope, array $data, array $meta, array $props, array $baseRoot): string
     {
         $trend = (string) ($data['trend'] ?? 'neutral');
         $deltaClass = match ($trend) {
@@ -385,10 +402,10 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
         return $this->templates->render('components/metric-card.latte', [
             'componentId' => $id,
             'stateEnvelope' => $stateEnvelope,
-            'rootAttrs' => Html::attrs([
+            'rootAttrs' => Html::attrs(array_merge($baseRoot, [
                 'class' => 'mui-card mui-card--compact',
                 'data-milpa-component-id' => $id,
-            ]),
+            ])),
             'title' => DashboardViewModelFields::string($meta, $props, 'title', 'Metric'),
             'value' => (string) ($data['value'] ?? ''),
             'delta' => (string) ($data['delta'] ?? ''),
@@ -401,9 +418,10 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
      * @param array<string, mixed>  $data
      * @param array<string, mixed>  $meta
      * @param array<string, mixed>  $props
-     * @param array<string, string> $t     The component's own words, already resolved for this page.
+     * @param array<string, string> $t        The component's own words, already resolved for this page.
+     * @param array<string, string> $baseRoot
      */
-    private function table(string $id, string $stateEnvelope, array $data, array $meta, array $props, array $t): string
+    private function table(string $id, string $stateEnvelope, array $data, array $meta, array $props, array $t, array $baseRoot): string
     {
         $columns = is_array($meta['columns'] ?? null) ? $meta['columns'] : [];
         $rows = is_array($meta['rows'] ?? null) ? $meta['rows'] : [];
@@ -421,7 +439,7 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
         $captionId = $id . '-caption';
         $header = [];
         if ($selectable) {
-            $header[] = '<th class="mui-table__check"><span class="mui-sr-only">Seleccion</span></th>';
+            $header[] = '<th class="mui-table__check"><span class="mui-sr-only">' . Html::escape($t['selection'] ?? 'Selection') . '</span></th>';
         }
         foreach ($columns as $column) {
             if (!is_array($column)) {
@@ -485,7 +503,7 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
             't' => $t,
             'componentId' => $id,
             'stateEnvelope' => $stateEnvelope,
-            'rootAttrs' => Html::attrs([
+            'rootAttrs' => Html::attrs(array_merge($baseRoot, [
                 'class' => 'mui-table-wrap',
                 'role' => 'region',
                 'aria-labelledby' => $captionId,
@@ -493,7 +511,7 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
                 'data-milpa-component-id' => $id,
                 'x-data' => 'milpaDataTable(' . json_encode($options, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . ')',
                 'x-init' => 'init()',
-            ]),
+            ])),
             'name' => $name,
             'captionId' => $captionId,
             'caption' => $caption,

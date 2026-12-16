@@ -94,11 +94,15 @@ final readonly class StateMachineHtmlRenderer implements ComponentRendererInterf
                     't' => $this->words->for($contract, $this->locale),
                     'componentId' => $state->componentId,
                     'stateEnvelope' => $stateEnvelope,
-                    'rootAttrs' => Html::attrs([
-                        'class' => 'mui-state-machine',
-                        'data-milpa-component-id' => $state->componentId,
-                        'data-milpa-state-name' => $current,
-                    ]),
+                    'rootAttrs' => Html::attrs(array_merge(
+                        $this->client->rootAttributes($contract, $state),
+                        [
+                            'class' => 'mui-card mui-card--compact mui-state-machine',
+                            'data-milpa-component-id' => $state->componentId,
+                            'data-milpa-state-name' => $current,
+                            'x-data' => 'milpaComponent(' . json_encode(['componentId' => $state->componentId], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . ')',
+                        ],
+                    )),
                     'current' => $current,
                     'transitions' => $transitions,
                 ]);
