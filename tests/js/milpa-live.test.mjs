@@ -223,6 +223,76 @@ function applicationComponent() {
   return { p, component, root, envelope, boot };
 }
 
+function tabList(orientation) {
+  const { component } = applicationComponent();
+  let focused;
+  const tabs = ['first', 'locked', 'second', 'last'].map((id, index) => ({
+    id,
+    disabled: id === 'locked',
+    tabIndex: index === 0 ? 0 : -1,
+    getAttribute: name => name === 'aria-selected' ? String(index === 0) : null,
+    focus() {
+      focused = this;
+      component.syncTabStop({ type: 'focusin', currentTarget: list, target: this });
+    },
+  }));
+  const list = {
+    getAttribute: name => name === 'aria-orientation' ? orientation : null,
+    querySelectorAll: selector => selector === '[role="tab"]' ? tabs : [],
+    contains: target => tabs.includes(target),
+  };
+  focused = tabs[0];
+  return {
+    tabs,
+    press(key, expected, handled = true, modifiers = {}) {
+      let prevented = false;
+      component.moveTabFocus({ key, ...modifiers, target: focused, currentTarget: list, preventDefault() { prevented = true; } });
+      assert.equal(prevented, handled, key);
+      assert.equal(focused.id, expected, key);
+      assert.deepEqual(tabs.filter(tab => tab.tabIndex === 0).map(tab => tab.id), [expected]);
+      assert.equal(tabs[0].getAttribute('aria-selected'), 'true', 'navigation does not activate');
+      assert.equal(component.busy, false, 'navigation sends no action');
+    },
+    leave() {
+      component.syncTabStop({ type: 'focusout', currentTarget: list, relatedTarget: null });
+      assert.deepEqual(tabs.map(tab => tab.tabIndex), [0, -1, -1, -1]);
+    },
+  };
+}
+
+test('horizontal tab focus wraps, skips disabled buttons and leaves activation to Enter and Space', () => {
+  const { press, leave } = tabList(null);
+  press('ArrowRight', 'second');
+  press('ArrowLeft', 'first');
+  press('ArrowLeft', 'last');
+  press('ArrowRight', 'first');
+  press('End', 'last');
+  press('Home', 'first');
+  press('ArrowDown', 'first', false);
+  press('ArrowRight', 'first', false, { altKey: true });
+  press('Enter', 'first', false);
+  press(' ', 'first', false);
+  press('ArrowRight', 'second');
+  leave();
+});
+
+test('vertical tabs use up and down and skip disabled endpoints for Home and End', () => {
+  const { tabs, press } = tabList('vertical');
+  press('ArrowRight', 'first', false);
+  press('ArrowDown', 'second');
+  press('ArrowUp', 'first');
+  press('ArrowUp', 'last');
+  press('ArrowDown', 'first');
+  tabs[3].disabled = true;
+  press('End', 'second');
+  tabs[0].disabled = true;
+  press('Home', 'second');
+  tabs[0].disabled = false;
+  press('Home', 'first');
+  tabs[2].disabled = true;
+  press('ArrowUp', 'first');
+});
+
 test('an application component sends its declared action and applies the server HTML without another client', async () => {
   const { p, component, root, boot } = applicationComponent();
   const sent = [];

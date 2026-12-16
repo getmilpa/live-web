@@ -212,7 +212,7 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
         }
         $inner .= '</div>';
 
-        return '<aside ' . $attrs . '>' . $inner . '</aside>';
+        return '<div ' . $attrs . '>' . $inner . '</div>';
     }
 
     /**
@@ -309,6 +309,10 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
             'role' => 'tablist',
             'aria-orientation' => $orientation === 'vertical' ? 'vertical' : null,
             'aria-busy' => $busy ? 'true' : null,
+            ':aria-busy' => $busy ? null : "busy ? 'true' : 'false'",
+            '@keydown' => 'moveTabFocus($event)',
+            '@focusin' => 'syncTabStop($event)',
+            '@focusout' => 'syncTabStop($event)',
         ]);
 
         $buttons = [];
@@ -338,12 +342,12 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
                 'id' => $btnId,
                 'aria-controls' => $panelId,
                 'aria-selected' => $selected ? 'true' : 'false',
-                'tabindex' => $selected ? '0' : '-1',
+                'tabindex' => $selected && !$disabled ? '0' : '-1',
                 'disabled' => $disabled ? 'disabled' : null,
                 'data-milpa-key' => 'tab-' . $tabId,
                 'data-milpa-tab' => $tabId,
                 '@click' => $disabled ? null : "act('select', { tab: \$el.dataset.milpaTab })",
-                ':disabled' => $disabled ? null : 'busy',
+                ':aria-disabled' => $disabled ? null : "busy ? 'true' : 'false'",
             ]);
 
             $badgeHtml = $tabBadge !== '' ? ' <span class="mui-badge">' . Html::escape($tabBadge) . '</span>' : '';
@@ -400,7 +404,8 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
         $metaHtml = $summary !== ''
             ? '<span class="mui-disclosure__meta"><span class="mui-badge">' . Html::escape($summary) . '</span></span>'
             : '';
-        $summaryHtml = '<summary class="mui-disclosure__trigger" @click.prevent="act(\'toggle\', {})">'
+        // A named sibling may have closed this element since its state was signed.
+        $summaryHtml = '<summary class="mui-disclosure__trigger" @click.prevent="act(\'toggle\', { open: !$el.closest(\'details\').open })">'
             . Html::escape($title)
             . $metaHtml
             . '<span class="mui-disclosure__chevron" aria-hidden="true"></span>'

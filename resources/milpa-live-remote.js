@@ -579,6 +579,40 @@
     }
   }
 
+  // Manual activation keeps network requests on the button's native click (including Enter and Space).
+  function moveTabFocus(event) {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) { return; }
+    var list = event.currentTarget;
+    var vertical = list.getAttribute('aria-orientation') === 'vertical';
+    var previous = vertical ? 'ArrowUp' : 'ArrowLeft';
+    var next = vertical ? 'ArrowDown' : 'ArrowRight';
+    var key = event.key;
+    if (key !== previous && key !== next && key !== 'Home' && key !== 'End') { return; }
+
+    var tabs = Array.prototype.filter.call(list.querySelectorAll('[role="tab"]'), function (tab) {
+      return !tab.disabled && tab.getAttribute('aria-disabled') !== 'true';
+    });
+    var index = tabs.indexOf(event.target);
+    if (index < 0) { return; }
+
+    event.preventDefault();
+    if (key === 'Home') { index = 0; }
+    else if (key === 'End') { index = tabs.length - 1; }
+    else { index = (index + (key === next ? 1 : -1) + tabs.length) % tabs.length; }
+    tabs[index].focus();
+  }
+
+  // While focus is inside the list it owns the tab stop. On re-entry the selected tab owns it again.
+  function syncTabStop(event) {
+    var list = event.currentTarget;
+    if (event.type === 'focusout' && list.contains(event.relatedTarget)) { return; }
+    var focused = event.type === 'focusin' ? event.target : null;
+    list.querySelectorAll('[role="tab"]').forEach(function (tab) {
+      var current = focused ? tab === focused : tab.getAttribute('aria-selected') === 'true';
+      tab.tabIndex = current && !tab.disabled ? 0 : -1;
+    });
+  }
+
   // A registered application component uses the same signed transport and HTML reconciliation as the
   // built-in widgets. Its renderer declares actions; the browser never implements their domain logic.
   function milpaComponent(config) {
@@ -587,6 +621,8 @@
       componentId: cfg.componentId || '',
       busy: false,
       error: null,
+      moveTabFocus: moveTabFocus,
+      syncTabStop: syncTabStop,
       act: function (action, payload) {
         if (this.busy) { return Promise.resolve(); }
         var self = this;
