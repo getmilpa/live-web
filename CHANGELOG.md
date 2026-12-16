@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.0](https://github.com/getmilpa/live-web/compare/v0.31.1...v0.32.0) (2026-12-16)
+
+
+### Features
+
+* **live-web:** wire component scoping attrs, StateMachine remote actions, ActionContract invokes, and remote JS fixes ([#97](https://github.com/getmilpa/live-web/issues/97)) ([ae228c2](https://github.com/getmilpa/live-web/commit/ae228c2deb781af950c5d2282c0a6be6a51a6a85))
+
 ## [0.31.1](https://github.com/getmilpa/live-web/compare/v0.31.0...v0.31.1) (2026-09-26)
 
 
