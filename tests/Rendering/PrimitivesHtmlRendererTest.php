@@ -57,17 +57,19 @@ final class PrimitivesHtmlRendererTest extends TestCase
 
         $stack = $renderer->render(new StackComponent(), new RenderRequest(
             new ComponentContext('stk-1'),
-            ['direction' => 'horizontal', 'gap' => 'lg', 'childrenHtml' => '<p>Child</p>'],
+            ['direction' => 'horizontal', 'gap' => 'xl', 'align' => 'baseline', 'justify' => 'evenly', 'childrenHtml' => '<p>Child</p>'],
         ));
-        self::assertStringContainsString('mui-cluster mui-cluster--lg', $stack->output);
+        self::assertStringContainsString('mui-cluster mui-cluster--xl', $stack->output);
+        self::assertStringContainsString('data-align="baseline"', $stack->output);
+        self::assertStringContainsString('data-justify="evenly"', $stack->output);
         self::assertStringContainsString('<p>Child</p>', $stack->output);
         self::assertStringContainsString('data-milpa-state="stk-1"', $stack->output);
 
         $badge = $renderer->render(new BadgeComponent(), new RenderRequest(
             new ComponentContext('bdg-1'),
-            ['label' => '<script>xss</script>', 'tone' => 'success', 'dot' => true],
+            ['label' => '<script>xss</script>', 'tone' => 'success', 'size' => 'sm', 'dot' => true],
         ));
-        self::assertStringContainsString('mui-badge mui-badge--success mui-badge--dot', $badge->output);
+        self::assertStringContainsString('mui-badge mui-badge--sm mui-badge--success mui-badge--dot', $badge->output);
         self::assertStringContainsString('&lt;script&gt;xss&lt;/script&gt;', $badge->output);
         self::assertStringNotContainsString('<script>xss</script>', $badge->output);
 
@@ -78,6 +80,18 @@ final class PrimitivesHtmlRendererTest extends TestCase
         self::assertStringContainsString('mui-callout mui-callout--danger', $callout->output);
         self::assertStringContainsString('role="alert"', $callout->output);
         self::assertStringContainsString('aria-live="assertive"', $callout->output);
+
+        $successCallout = $renderer->render(new CalloutComponent(), new RenderRequest(
+            new ComponentContext('cal-2'),
+            ['title' => 'Saved', 'tone' => 'success'],
+        ));
+        self::assertStringContainsString('mui-callout mui-callout--success', $successCallout->output);
+
+        $infoCallout = $renderer->render(new CalloutComponent(), new RenderRequest(
+            new ComponentContext('cal-3'),
+            ['title' => 'Notice', 'tone' => 'info'],
+        ));
+        self::assertStringContainsString('mui-callout mui-callout--info', $infoCallout->output);
     }
 
     public function testRendersProgressTabsAndDisclosureWithAriaAndLiveWireHooks(): void
@@ -86,17 +100,32 @@ final class PrimitivesHtmlRendererTest extends TestCase
 
         $progress = $renderer->render(new ProgressComponent(), new RenderRequest(
             new ComponentContext('prg-1'),
-            ['label' => 'Program completion', 'value' => 75, 'max' => 100, 'tone' => 'success'],
+            ['label' => 'Program completion', 'value' => 75, 'max' => 100, 'tone' => 'success', 'size' => 'lg'],
         ));
+        self::assertStringContainsString('mui-progress-group', $progress->output);
+        self::assertStringContainsString('mui-progress-group__label', $progress->output);
+        self::assertStringContainsString('mui-progress-group__value', $progress->output);
         self::assertStringContainsString('role="progressbar"', $progress->output);
+        self::assertStringContainsString('aria-labelledby="prg-1-label"', $progress->output);
         self::assertStringContainsString('aria-valuenow="75"', $progress->output);
-        self::assertStringContainsString('mui-progress--success', $progress->output);
+        self::assertStringContainsString('mui-progress--success mui-progress--lg', $progress->output);
         self::assertStringContainsString('width:75%', $progress->output);
+
+        $indeterminate = $renderer->render(new ProgressComponent(), new RenderRequest(
+            new ComponentContext('prg-2'),
+            ['indeterminate' => true, 'size' => 'sm'],
+        ));
+        self::assertStringContainsString('mui-progress--sm', $indeterminate->output);
+        self::assertStringContainsString('data-indeterminate="true"', $indeterminate->output);
+        self::assertStringNotContainsString('aria-valuenow', $indeterminate->output);
 
         $tabs = $renderer->render(new TabsComponent(), new RenderRequest(
             new ComponentContext('tab-1'),
             [
                 'variant' => 'pill',
+                'size' => 'sm',
+                'orientation' => 'vertical',
+                'busy' => true,
                 'activeTab' => 'prs',
                 'tabs' => [
                     ['id' => 'overview', 'label' => 'Overview', 'content' => 'Summary text'],
@@ -105,18 +134,27 @@ final class PrimitivesHtmlRendererTest extends TestCase
                 ],
             ],
         ));
-        self::assertStringContainsString('mui-tabs mui-tabs--pill', $tabs->output);
+        self::assertStringContainsString('mui-tabs mui-tabs--pill mui-tabs--sm', $tabs->output);
         self::assertStringContainsString('role="tablist"', $tabs->output);
+        self::assertStringContainsString('aria-orientation="vertical"', $tabs->output);
+        self::assertStringContainsString('aria-busy="true"', $tabs->output);
         self::assertStringContainsString('id="tab-1-tab-prs"', $tabs->output);
         self::assertStringContainsString('aria-selected="true"', $tabs->output);
+        self::assertStringContainsString('tabindex="0"', $tabs->output);
         self::assertStringContainsString('180 kg squat', $tabs->output);
         self::assertStringContainsString('milpaComponent(', $tabs->output);
 
         $disclosure = $renderer->render(new DisclosureComponent(), new RenderRequest(
             new ComponentContext('dsc-1'),
-            ['title' => 'Training notes', 'summary' => '2 sets', 'body' => 'RPE 8', 'open' => true],
+            ['title' => 'Training notes', 'summary' => '2 sets', 'body' => 'RPE 8', 'open' => true, 'name' => 'sessions', 'appearance' => 'card'],
         ));
         self::assertStringContainsString('<details ', $disclosure->output);
+        self::assertStringContainsString('mui-disclosure mui-disclosure--card', $disclosure->output);
+        self::assertStringContainsString('name="sessions"', $disclosure->output);
+        self::assertStringContainsString('mui-disclosure__trigger', $disclosure->output);
+        self::assertStringContainsString('mui-disclosure__meta', $disclosure->output);
+        self::assertStringContainsString('mui-disclosure__chevron', $disclosure->output);
+        self::assertStringContainsString('mui-disclosure__body', $disclosure->output);
         self::assertStringContainsString('data-milpa-controlled="true"', $disclosure->output);
         self::assertStringContainsString('open="open"', $disclosure->output);
         self::assertStringContainsString('Training notes', $disclosure->output);
