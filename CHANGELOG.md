@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.0](https://github.com/getmilpa/live-web/compare/v0.33.0...v0.34.0) (2026-12-16)
+
+
+### Features
+
+* sync @milpa/design 0.10.0 styles, tokens, and primitives renderer ([#103](https://github.com/getmilpa/live-web/issues/103)) ([b865fb7](https://github.com/getmilpa/live-web/commit/b865fb71250a3dc910db598ef1f3797ae11c3378))
+
 ## [0.33.0](https://github.com/getmilpa/live-web/compare/v0.32.1...v0.33.0) (2026-12-16)
 
 
