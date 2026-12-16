@@ -106,7 +106,9 @@ final readonly class FormPrimitiveHtmlRenderer implements ComponentRendererInter
                 // A `remote` field keeps its value locally but validates on the server on blur (and applies
                 // whatever cross-component effects the handler declared) — it binds the remote Alpine factory.
                 $remote = $this->bool($request->props['remote'] ?? $state->meta['remote'] ?? false);
-                $factory = $contract->name === 'checkbox' ? 'milpaCheckbox(' : ($remote ? 'milpaFieldRemote(' : 'milpaField(');
+                $factory = $contract->name === 'checkbox'
+                    ? ($remote ? 'milpaCheckboxRemote(' : 'milpaCheckbox(')
+                    : ($remote ? 'milpaFieldRemote(' : 'milpaField(');
 
                 $rootAttributes = array_merge(
                     $this->client->rootAttributes($contract, $state),

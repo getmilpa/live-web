@@ -1,8 +1,8 @@
 {layout '../layouts/component.latte'}
 {block body}
-<ul class="mcl-alert-list" data-milpa-component-id="{$componentId}">
+<ul {$rootAttrs|noescape}>
 {foreach $items as $item}
-<li><strong>{$item.count}</strong> {$item.text}</li>
+<li class="mui-alert"><strong>{$item.count}</strong> {$item.text}</li>
 {/foreach}
 </ul>
 {/block}

@@ -80,6 +80,7 @@
   }
 
   function storageFor(kind) {
+    if (kind === 'none') { return null; }
     try { return kind === 'session' ? window.sessionStorage : window.localStorage; } catch (e) { return null; }
   }
 
@@ -431,7 +432,8 @@
         var store = cfg.persistKey ? storageFor(cfg.storage) : null;
         if (store) {
           try {
-            var saved = JSON.parse(store.getItem('milpa-live:' + cfg.persistKey) || 'null');
+            var raw = store.getItem('milpa:' + cfg.persistKey) || store.getItem('milpa-live:' + cfg.persistKey) || 'null';
+            var saved = JSON.parse(raw);
             if (saved && Array.isArray(saved.selectedRows)) { this.selectedRows = saved.selectedRows; }
           } catch (e) { /* a broken memory is an empty memory */ }
         }
@@ -439,13 +441,17 @@
       remember: function () {
         var store = cfg.persistKey ? storageFor(cfg.storage) : null;
         if (store) {
-          try { store.setItem('milpa-live:' + cfg.persistKey, JSON.stringify({ selectedRows: this.selectedRows })); } catch (e) { /* ignore */ }
+          try { store.setItem('milpa:' + cfg.persistKey, JSON.stringify({ selectedRows: this.selectedRows })); } catch (e) { /* ignore */ }
         }
       },
       isSelected: function (rowId) { return this.selectedRows.indexOf(rowId) !== -1; },
       sortState: function (key) {
         if (this.sortBy !== key) { return 'none'; }
         return this.sortDirection === 'desc' ? 'descending' : 'ascending';
+      },
+      sortMark: function (key) {
+        if (this.sortBy !== key) { return ''; }
+        return this.sortDirection === 'desc' ? '↓' : '↑';
       },
       act: function (action, payload) {
         var self = this;
@@ -498,8 +504,10 @@
       items: Array.isArray(initial.items) ? initial.items.slice() : [],
       open: false,
       loading: false,
-      error: null,
+      error: initial.error != null ? initial.error : null,
       activeIndex: -1,
+
+      init: function () {},
 
       submit: function (action, payload, sync) {
         var self = this;
@@ -512,6 +520,7 @@
               return installAssets(result.data.assets).then(function () {
                 refreshEnvelope(root, self.componentId, result.data.state);
                 sync(result.data.data || {});
+                applyEffects(result.data.effects);
               });
             } else {
               self.error = (result.data && (result.data.message || result.data.error)) || ('live: HTTP ' + result.status);
@@ -605,11 +614,53 @@
     };
   }
 
+  // milpaCheckboxRemote: checkbox whose toggled state validates/dispatches on the server and applies
+  // declared cross-component effects without swapping its root (greenhouse decisions/0650).
+  function milpaCheckboxRemote(config) {
+    var cfg = config || {};
+    var initial = cfg.initialState || {};
+    return {
+      componentId: cfg.componentId || '',
+      checked: initial.checked != null ? Boolean(initial.checked) : Boolean(cfg.value),
+      error: initial.error != null ? initial.error : null,
+      busy: false,
+      init: function () {},
+      toggle: function (v) {
+        this.checked = v !== undefined ? Boolean(v) : !this.checked;
+        return this.sync('change');
+      },
+      change: function (v) { return this.toggle(v); },
+      blur: function () { return this.sync('blur'); },
+      sync: function (action) {
+        var self = this;
+        var root = rootOf(this);
+        this.busy = true;
+        return send(bootData(), root, this.componentId, action, { checked: this.checked })
+          .then(function (result) {
+            if (result.status >= 200 && result.status < 300 && result.data) {
+              return installAssets(result.data.assets).then(function () {
+                refreshEnvelope(root, self.componentId, result.data.state);
+                var data = result.data.data || {};
+                if ('checked' in data) { self.checked = Boolean(data.checked); }
+                if ('error' in data) { self.error = data.error; }
+                applyEffects(result.data.effects);
+              });
+            } else {
+              self.error = (result.data && (result.data.message || result.data.error)) || ('live: HTTP ' + result.status);
+            }
+          })
+          .catch(function (e) { self.error = e.message; })
+          .then(function () { self.busy = false; });
+      },
+    };
+  }
+
   // Through the local runtime's registry: the data table REPLACES the local variant (the one explicit,
   // runtime-reserved override); the other two are new names and register like any plugin module would.
   runtime.register('milpaDataTable', milpaDataTable, { replace: true });
   runtime.register('milpaAutocomplete', milpaAutocomplete);
   runtime.register('milpaFieldRemote', milpaFieldRemote);
+  runtime.register('milpaCheckboxRemote', milpaCheckboxRemote);
   runtime.register('milpaComponent', milpaComponent);
 
   // Merge, never replace: keep any transport a host set and the local runtime's storage helpers.

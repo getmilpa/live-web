@@ -93,10 +93,15 @@ final readonly class ContractInteractionAuthorizer implements InteractionAuthori
             return AuthorizationResult::deny(['scope' => "Missing scope: {$scope}"]);
         }
 
-        return AuthorizationResult::allow([
+        $meta = [
             'component' => $request->componentName,
             'action' => $request->action,
             'scope' => $scope,
-        ]);
+        ];
+        if ($action !== null && $action->invokes !== null && $action->invokes !== '') {
+            $meta['invokes'] = $action->invokes;
+        }
+
+        return AuthorizationResult::allow($meta);
     }
 }

@@ -17,6 +17,7 @@ namespace Milpa\Live\Http;
 use Milpa\Interfaces\Event\MilpaEventDispatcherInterface;
 use Milpa\Live\Assets\ComponentAssetOrchestrator;
 use Milpa\Live\Assets\ComponentMessages;
+use Milpa\Live\Contracts\Actions\ActionOperationInvokerInterface;
 use Milpa\Live\Contracts\Component\ComponentDefinitionInterface;
 use Milpa\Live\Contracts\Component\ComponentRegistryInterface;
 use Milpa\Live\Contracts\Rendering\ComponentRendererInterface;
@@ -93,6 +94,7 @@ final readonly class LiveEndpoint
         private ?MilpaEventDispatcherInterface $dispatcher = null,
         private ComponentAssetOrchestrator $assetOrchestrator = new ComponentAssetOrchestrator(),
         private string $locale = ComponentMessages::DEFAULT_LOCALE,
+        private ?ActionOperationInvokerInterface $operationInvoker = null,
     ) {
         // The dispatcher enters this package here, so the catalogue can be read at
         // boot instead of only after the first request (greenhouse decisions/0228).
@@ -182,6 +184,7 @@ final readonly class LiveEndpoint
         $slot = LiveEventEmitter::liveRequest($this->dispatcher, $interaction, $principal);
         $intercepted = $slot->hasResult() || $slot->isStopped();
 
+        $operationOutcome = null;
         if ($slot->hasResult()) {
             // Short-circuit: a listener supplied the InteractionResult directly — the
             // component's own handle() never runs. The response below still re-renders
@@ -205,6 +208,37 @@ final readonly class LiveEndpoint
 
             return $response;
         } else {
+            $actionContract = $component::contract()->action($request->action);
+            if ($actionContract !== null && $actionContract->invokes !== null && $actionContract->invokes !== '') {
+                if ($this->operationInvoker === null) {
+                    $response = LiveHttpResponse::error(
+                        501,
+                        'operation_invoker_unconfigured',
+                        \sprintf(
+                            'Action "%s" delegates to governed operation "%s", but no ActionOperationInvokerInterface is configured.',
+                            $request->action,
+                            $actionContract->invokes,
+                        ),
+                    );
+                    LiveEventEmitter::liveResponded($this->dispatcher, $interaction, $response, intercepted: false);
+
+                    return $response;
+                }
+
+                $operationOutcome = $this->operationInvoker->invoke($actionContract->invokes, $interaction, $principal);
+                if (!$operationOutcome->allowed) {
+                    $response = LiveHttpResponse::error(
+                        $operationOutcome->statusCode,
+                        $operationOutcome->code,
+                        $operationOutcome->message !== '' ? $operationOutcome->message : 'Governed operation refused the action.',
+                        $operationOutcome->errors,
+                    );
+                    LiveEventEmitter::liveResponded($this->dispatcher, $interaction, $response, intercepted: false);
+
+                    return $response;
+                }
+            }
+
             $result = $component->handle($interaction);
         }
 
@@ -243,6 +277,9 @@ final readonly class LiveEndpoint
                 'components' => $declared->components,
             ],
         ];
+        if ($operationOutcome !== null) {
+            $body['operationResult'] = $operationOutcome->data;
+        }
         $refreshed = $this->refreshedCsrfToken($request);
         if ($refreshed !== null) {
             $body['csrfToken'] = $refreshed;
