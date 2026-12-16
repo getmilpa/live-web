@@ -1,0 +1,125 @@
+<?php
+
+/**
+ * This file is part of Milpa Live Web — the HTTP/HTML transport layer (security, transport, rendering) of the Milpa PHP framework live component system.
+ *
+ * (c) Rodrigo Vicente - TeamX Agency — https://teamx.agency <hola@teamx.agency>
+ *
+ * @license Apache-2.0
+ *
+ * @link    https://github.com/getmilpa/live-web
+ */
+
+declare(strict_types=1);
+
+namespace Milpa\Live\Tests\Rendering;
+
+use Milpa\Live\Adapters\Alpine\AlpineRuntimeAdapter;
+use Milpa\Live\Components\Dashboard\MetricCardComponent;
+use Milpa\Live\Components\Primitives\BadgeComponent;
+use Milpa\Live\Components\Primitives\CalloutComponent;
+use Milpa\Live\Components\Primitives\DisclosureComponent;
+use Milpa\Live\Components\Primitives\ProgressComponent;
+use Milpa\Live\Components\Primitives\StackComponent;
+use Milpa\Live\Components\Primitives\TabsComponent;
+use Milpa\Live\Rendering\PrimitivesHtmlRenderer;
+use Milpa\Live\Transport\XhtmlStateTransferCodec;
+use Milpa\Live\ValueObjects\ComponentContext;
+use Milpa\Live\ValueObjects\RenderRequest;
+use Milpa\Live\ValueObjects\RenderTarget;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\TestCase;
+
+#[CoversClass(PrimitivesHtmlRenderer::class)]
+final class PrimitivesHtmlRendererTest extends TestCase
+{
+    private function renderer(): PrimitivesHtmlRenderer
+    {
+        return new PrimitivesHtmlRenderer(
+            new AlpineRuntimeAdapter(),
+            new XhtmlStateTransferCodec(),
+        );
+    }
+
+    public function testSupportsOnlyHtmlAndRefusesUnsupportedComponents(): void
+    {
+        $renderer = $this->renderer();
+        self::assertTrue($renderer->supportsTarget(RenderTarget::HTML));
+        self::assertFalse($renderer->supportsTarget(RenderTarget::TUI));
+
+        $this->expectException(\InvalidArgumentException::class);
+        $renderer->render(new MetricCardComponent(), new RenderRequest(new ComponentContext('m-1'), ['title' => 'x', 'value' => '1']));
+    }
+
+    public function testRendersStackBadgeAndCalloutWithEscapedContentAndMuiClasses(): void
+    {
+        $renderer = $this->renderer();
+
+        $stack = $renderer->render(new StackComponent(), new RenderRequest(
+            new ComponentContext('stk-1'),
+            ['direction' => 'horizontal', 'gap' => 'lg', 'childrenHtml' => '<p>Child</p>'],
+        ));
+        self::assertStringContainsString('mui-cluster mui-cluster--lg', $stack->output);
+        self::assertStringContainsString('<p>Child</p>', $stack->output);
+        self::assertStringContainsString('data-milpa-state="stk-1"', $stack->output);
+
+        $badge = $renderer->render(new BadgeComponent(), new RenderRequest(
+            new ComponentContext('bdg-1'),
+            ['label' => '<script>xss</script>', 'tone' => 'success', 'dot' => true],
+        ));
+        self::assertStringContainsString('mui-badge mui-badge--success mui-badge--dot', $badge->output);
+        self::assertStringContainsString('&lt;script&gt;xss&lt;/script&gt;', $badge->output);
+        self::assertStringNotContainsString('<script>xss</script>', $badge->output);
+
+        $callout = $renderer->render(new CalloutComponent(), new RenderRequest(
+            new ComponentContext('cal-1'),
+            ['title' => 'Payment failed', 'body' => 'Update card.', 'tone' => 'danger'],
+        ));
+        self::assertStringContainsString('mui-callout mui-callout--danger', $callout->output);
+        self::assertStringContainsString('role="alert"', $callout->output);
+        self::assertStringContainsString('aria-live="assertive"', $callout->output);
+    }
+
+    public function testRendersProgressTabsAndDisclosureWithAriaAndLiveWireHooks(): void
+    {
+        $renderer = $this->renderer();
+
+        $progress = $renderer->render(new ProgressComponent(), new RenderRequest(
+            new ComponentContext('prg-1'),
+            ['label' => 'Program completion', 'value' => 75, 'max' => 100, 'tone' => 'success'],
+        ));
+        self::assertStringContainsString('role="progressbar"', $progress->output);
+        self::assertStringContainsString('aria-valuenow="75"', $progress->output);
+        self::assertStringContainsString('mui-progress--success', $progress->output);
+        self::assertStringContainsString('width:75%', $progress->output);
+
+        $tabs = $renderer->render(new TabsComponent(), new RenderRequest(
+            new ComponentContext('tab-1'),
+            [
+                'variant' => 'pill',
+                'activeTab' => 'prs',
+                'tabs' => [
+                    ['id' => 'overview', 'label' => 'Overview', 'content' => 'Summary text'],
+                    ['id' => 'prs', 'label' => 'PRs', 'content' => '180 kg squat', 'badge' => '3'],
+                    ['id' => 'locked', 'label' => 'Admin', 'disabled' => true],
+                ],
+            ],
+        ));
+        self::assertStringContainsString('mui-tabs mui-tabs--pill', $tabs->output);
+        self::assertStringContainsString('role="tablist"', $tabs->output);
+        self::assertStringContainsString('id="tab-1-tab-prs"', $tabs->output);
+        self::assertStringContainsString('aria-selected="true"', $tabs->output);
+        self::assertStringContainsString('180 kg squat', $tabs->output);
+        self::assertStringContainsString('milpaComponent(', $tabs->output);
+
+        $disclosure = $renderer->render(new DisclosureComponent(), new RenderRequest(
+            new ComponentContext('dsc-1'),
+            ['title' => 'Training notes', 'summary' => '2 sets', 'body' => 'RPE 8', 'open' => true],
+        ));
+        self::assertStringContainsString('<details ', $disclosure->output);
+        self::assertStringContainsString('data-milpa-controlled="true"', $disclosure->output);
+        self::assertStringContainsString('open="open"', $disclosure->output);
+        self::assertStringContainsString('Training notes', $disclosure->output);
+        self::assertStringContainsString("act('toggle', {})", $disclosure->output);
+    }
+}
