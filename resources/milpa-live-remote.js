@@ -293,10 +293,201 @@
     }
   }
 
-  // Insert the new root explicitly, then remove the old one. This gives Alpine one final DOM shape to
-  // observe, lets us tear down the old reactive tree, and gives focus a stable element to return to.
+  function nodeKey(node) {
+    if (!node || node.nodeType !== 1 || typeof node.getAttribute !== 'function') { return null; }
+    return node.getAttribute('data-milpa-key')
+      || node.getAttribute('data-milpa-component-id')
+      || node.getAttribute('id')
+      || null;
+  }
+
+  function isFocusedControl(el) {
+    if (!el || document.activeElement !== el) { return false; }
+    var tag = el.tagName ? String(el.tagName).toUpperCase() : '';
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  }
+
+  function syncAttributes(existing, incoming) {
+    var focused = isFocusedControl(existing);
+    var tag = existing.tagName ? String(existing.tagName).toUpperCase() : '';
+    var keepUncontrolledOpen = (tag === 'DETAILS' || tag === 'DIALOG')
+      && incoming.getAttribute('data-milpa-controlled') !== 'true';
+    var incomingNames = {};
+    var i, attr;
+
+    for (i = 0; i < incoming.attributes.length; i++) {
+      attr = incoming.attributes[i];
+      incomingNames[attr.name] = true;
+      if (keepUncontrolledOpen && attr.name === 'open') { continue; }
+      if (focused && (attr.name === 'value' || attr.name === 'checked')) { continue; }
+      if (existing.getAttribute(attr.name) !== attr.value) {
+        existing.setAttribute(attr.name, attr.value);
+      }
+    }
+
+    for (i = existing.attributes.length - 1; i >= 0; i--) {
+      attr = existing.attributes[i];
+      if (!incomingNames[attr.name]) {
+        if (keepUncontrolledOpen && attr.name === 'open') { continue; }
+        if (focused && (attr.name === 'value' || attr.name === 'checked')) { continue; }
+        existing.removeAttribute(attr.name);
+      }
+    }
+
+    if (tag === 'DETAILS' && incoming.getAttribute('data-milpa-controlled') === 'true') {
+      existing.open = incoming.hasAttribute ? incoming.hasAttribute('open') : Boolean(incoming.getAttribute('open') !== null);
+    }
+
+    if (!focused) {
+      if (tag === 'INPUT' && (existing.type === 'checkbox' || existing.type === 'radio')) {
+        var nextChecked = incoming.hasAttribute ? incoming.hasAttribute('checked') : Boolean(incoming.checked);
+        if (existing.checked !== nextChecked) { existing.checked = nextChecked; }
+      } else if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+        var nextVal = incoming.getAttribute('value');
+        if (tag === 'TEXTAREA') { nextVal = incoming.textContent; }
+        if (nextVal !== null && nextVal !== undefined && existing.value !== nextVal) {
+          existing.value = nextVal;
+        }
+      }
+    }
+  }
+
+  function morphChildren(existing, incoming) {
+    var keyed = {};
+    var i, child, key;
+    for (i = 0; i < existing.childNodes.length; i++) {
+      child = existing.childNodes[i];
+      key = nodeKey(child);
+      if (key && !keyed[key]) { keyed[key] = child; }
+    }
+
+    var incomingChildren = [];
+    for (i = 0; i < incoming.childNodes.length; i++) {
+      incomingChildren.push(incoming.childNodes[i]);
+    }
+
+    var cursor = existing.firstChild;
+    for (i = 0; i < incomingChildren.length; i++) {
+      var nextIn = incomingChildren[i];
+      var inKey = nodeKey(nextIn);
+      var target = null;
+
+      if (inKey && keyed[inKey]) {
+        target = keyed[inKey];
+        delete keyed[inKey];
+        if (target !== cursor) {
+          existing.insertBefore(target, cursor);
+        } else {
+          cursor = cursor ? cursor.nextSibling : null;
+        }
+        morphNode(target, nextIn);
+        continue;
+      }
+
+      if (cursor && !nodeKey(cursor) && cursor.nodeType === nextIn.nodeType
+          && (cursor.nodeType !== 1 || cursor.tagName === nextIn.tagName)) {
+        var matched = cursor;
+        cursor = cursor.nextSibling;
+        morphNode(matched, nextIn);
+        continue;
+      }
+
+      var imported = typeof nextIn.cloneNode === 'function' ? nextIn.cloneNode(true) : nextIn;
+      existing.insertBefore(imported, cursor);
+    }
+
+    while (cursor) {
+      var toRemove = cursor;
+      cursor = cursor.nextSibling;
+      existing.removeChild(toRemove);
+    }
+  }
+
+  // Non-destructive keyed DOM morphing: preserves active focus/caret, uncontrolled <details>/<dialog>,
+  // and unchanged element identities while applying server-rendered updates in place.
+  function morphNode(existing, incoming) {
+    if (!existing || !incoming) { return existing; }
+    if (existing.nodeType !== incoming.nodeType) {
+      if (existing.parentNode && typeof existing.parentNode.replaceChild === 'function') {
+        var clone = typeof incoming.cloneNode === 'function' ? incoming.cloneNode(true) : incoming;
+        existing.parentNode.replaceChild(clone, existing);
+        return clone;
+      }
+      return existing;
+    }
+
+    if (existing.nodeType === 3 || existing.nodeType === 8) {
+      if (existing.nodeValue !== incoming.nodeValue) { existing.nodeValue = incoming.nodeValue; }
+      return existing;
+    }
+
+    if (existing.nodeType !== 1) { return existing; }
+
+    if (existing.tagName !== incoming.tagName) {
+      if (existing.parentNode && typeof existing.parentNode.replaceChild === 'function') {
+        var replacement = typeof incoming.cloneNode === 'function' ? incoming.cloneNode(true) : incoming;
+        existing.parentNode.replaceChild(replacement, existing);
+        return replacement;
+      }
+      return existing;
+    }
+
+    syncAttributes(existing, incoming);
+
+    var tag = String(existing.tagName).toUpperCase();
+    if (tag === 'SCRIPT' || tag === 'STYLE') {
+      if (existing.textContent !== incoming.textContent) { existing.textContent = incoming.textContent; }
+      return existing;
+    }
+    if (tag === 'TEXTAREA' && isFocusedControl(existing)) { return existing; }
+
+    morphChildren(existing, incoming);
+    return existing;
+  }
+
+  function tryMorphComponent(componentRoot, html, componentId) {
+    if (!componentRoot || componentRoot.nodeType !== 1 || !componentRoot.attributes || !componentRoot.childNodes) {
+      return null;
+    }
+    if (typeof document.createElement !== 'function') { return null; }
+    var tpl = document.createElement('template');
+    if (!tpl || !tpl.content) { return null; }
+    tpl.innerHTML = html;
+
+    var incomingRoot = componentId && typeof tpl.content.querySelector === 'function'
+      ? tpl.content.querySelector('[data-milpa-component-id="' + selectorValue(componentId) + '"]')
+      : null;
+    if (!incomingRoot) { incomingRoot = tpl.content.firstElementChild; }
+    if (!incomingRoot || incomingRoot.tagName !== componentRoot.tagName) { return null; }
+
+    // If Alpine's x-data initialization string changed (e.g. baked initialState in milpaDataTable),
+    // fall back to full component replacement so Alpine re-initializes with the new state.
+    var prevXData = componentRoot.getAttribute('x-data');
+    var nextXData = incomingRoot.getAttribute('x-data');
+    if (prevXData !== nextXData) { return null; }
+
+    morphNode(componentRoot, incomingRoot);
+
+    var incomingScript = componentId && typeof tpl.content.querySelector === 'function'
+      ? tpl.content.querySelector('script[data-milpa-state="' + selectorValue(componentId) + '"]')
+      : null;
+    if (incomingScript) {
+      refreshEnvelope(componentRoot, componentId, incomingScript.textContent);
+    }
+    return componentRoot;
+  }
+
+  // Morph in place when possible (preserving focus, scroll, and open disclosure/dialog state);
+  // fall back to explicit replacement when root tag or x-data factory changed or on minimal DOM stubs.
   function replaceComponent(componentRoot, html, componentId) {
     var remembered = activeFieldOf(componentRoot);
+    var morphed = tryMorphComponent(componentRoot, html, componentId);
+    if (morphed) {
+      if (remembered && (!document.activeElement || !morphed.contains(document.activeElement))) {
+        restoreActiveField(morphed, remembered);
+      }
+      return morphed;
+    }
     var stale = componentId ? document.querySelector('script[data-milpa-state="' + componentId + '"]') : null;
     if (stale && !componentRoot.contains(stale) && typeof stale.remove === 'function') { stale.remove(); }
     if (window.Alpine && typeof window.Alpine.destroyTree === 'function') { window.Alpine.destroyTree(componentRoot); }
@@ -664,5 +855,5 @@
   runtime.register('milpaComponent', milpaComponent);
 
   // Merge, never replace: keep any transport a host set and the local runtime's storage helpers.
-  window.MilpaLive = Object.assign(runtime, { send: send, bootData: bootData, __remoteLoaded: true });
+  window.MilpaLive = Object.assign(runtime, { send: send, bootData: bootData, morph: morphNode, __remoteLoaded: true });
 }());

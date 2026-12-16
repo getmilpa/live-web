@@ -351,3 +351,111 @@ test('Wave B remote factories: dataTable sortMark and storage none, autocomplete
   assert.equal(cb.checked, true);
   assert.equal(env.textContent, '<signed next/>');
 });
+
+// Minimal DOM tree helper for testing non-destructive keyed DOM morphing in Node without external deps.
+function makeEl(tag, attrs = {}, children = []) {
+  const attrMap = new Map(Object.entries(attrs).map(([k, v]) => [k, String(v)]));
+  const el = {
+    nodeType: 1,
+    tagName: tag.toUpperCase(),
+    parentNode: null,
+    childNodes: [],
+    value: attrs.value ?? '',
+    open: Object.prototype.hasOwnProperty.call(attrs, 'open'),
+    get attributes() {
+      return Array.from(attrMap.entries()).map(([name, value]) => ({ name, value }));
+    },
+    get firstChild() { return this.childNodes[0] || null; },
+    get nextSibling() {
+      if (!this.parentNode) { return null; }
+      const idx = this.parentNode.childNodes.indexOf(this);
+      return idx >= 0 ? (this.parentNode.childNodes[idx + 1] || null) : null;
+    },
+    get textContent() {
+      return this.childNodes.map((c) => (c.nodeType === 3 ? c.nodeValue : c.textContent)).join('');
+    },
+    set textContent(v) {
+      this.childNodes = [makeText(String(v))];
+      this.childNodes[0].parentNode = this;
+    },
+    getAttribute(name) { return attrMap.has(name) ? attrMap.get(name) : null; },
+    hasAttribute(name) { return attrMap.has(name); },
+    setAttribute(name, val) { attrMap.set(name, String(val)); if (name === 'open') { this.open = true; } },
+    removeAttribute(name) { attrMap.delete(name); if (name === 'open') { this.open = false; } },
+    insertBefore(child, ref) {
+      if (child.parentNode) { child.parentNode.removeChild(child); }
+      child.parentNode = this;
+      const idx = ref ? this.childNodes.indexOf(ref) : -1;
+      if (idx === -1) { this.childNodes.push(child); } else { this.childNodes.splice(idx, 0, child); }
+      return child;
+    },
+    removeChild(child) {
+      const idx = this.childNodes.indexOf(child);
+      if (idx >= 0) { this.childNodes.splice(idx, 1); child.parentNode = null; }
+      return child;
+    },
+    replaceChild(next, prev) {
+      const idx = this.childNodes.indexOf(prev);
+      if (idx >= 0) { next.parentNode = this; prev.parentNode = null; this.childNodes[idx] = next; }
+      return prev;
+    },
+    cloneNode() {
+      return makeEl(this.tagName, Object.fromEntries(attrMap), this.childNodes.map((c) => c.cloneNode(true)));
+    },
+  };
+  for (const child of children) {
+    el.insertBefore(child, null);
+  }
+  return el;
+}
+
+function makeText(text) {
+  return {
+    nodeType: 3,
+    nodeValue: String(text),
+    parentNode: null,
+    get nextSibling() {
+      if (!this.parentNode) { return null; }
+      const idx = this.parentNode.childNodes.indexOf(this);
+      return idx >= 0 ? (this.parentNode.childNodes[idx + 1] || null) : null;
+    },
+    cloneNode() { return makeText(this.nodeValue); },
+  };
+}
+
+test('non-destructive DOM morphing preserves focused inputs, uncontrolled open <details>, and keyed element identity', () => {
+  const p = page();
+  p.load(LOCAL);
+  p.load(REMOTE);
+
+  const focusedInput = makeEl('input', { id: 'search', value: 'user typing...' });
+  const uncontrolledDetails = makeEl('details', { id: 'notes', open: '' }, [makeEl('summary', {}, [makeText('Notes')])]);
+  const controlledDetails = makeEl('details', { id: 'server-disc', 'data-milpa-controlled': 'true' }, [makeEl('summary', {}, [makeText('Server')])]);
+  const cardA = makeEl('div', { 'data-milpa-key': 'a' }, [makeText('Card A')]);
+  const cardB = makeEl('div', { 'data-milpa-key': 'b' }, [makeText('Card B')]);
+  const existing = makeEl('section', { 'data-state': 'v1' }, [focusedInput, uncontrolledDetails, controlledDetails, cardA, cardB]);
+
+  // Mark search input as activeElement.
+  p.sandbox.document.activeElement = focusedInput;
+
+  const incoming = makeEl('section', { 'data-state': 'v2' }, [
+    makeEl('input', { id: 'search', value: 'stale-server-value', placeholder: 'Filter' }),
+    makeEl('details', { id: 'notes' }, [makeEl('summary', {}, [makeText('Notes updated')])]),
+    makeEl('details', { id: 'server-disc', 'data-milpa-controlled': 'true', open: 'open' }, [makeEl('summary', {}, [makeText('Server')])]),
+    makeEl('div', { 'data-milpa-key': 'b' }, [makeText('Card B updated')]),
+    makeEl('div', { 'data-milpa-key': 'a' }, [makeText('Card A')]),
+  ]);
+
+  p.sandbox.window.MilpaLive.morph(existing, incoming);
+
+  assert.equal(existing.getAttribute('data-state'), 'v2');
+  assert.equal(existing.childNodes[0], focusedInput, 'focused input keeps exact DOM node identity');
+  assert.equal(focusedInput.value, 'user typing...', 'focused input value is not clobbered while typing');
+  assert.equal(focusedInput.getAttribute('placeholder'), 'Filter', 'non-value attributes still sync');
+  assert.equal(uncontrolledDetails.hasAttribute('open'), true, 'uncontrolled <details open> stays open');
+  assert.equal(controlledDetails.hasAttribute('open'), true, 'server-controlled <details> follows server open attribute');
+  assert.equal(controlledDetails.open, true);
+  assert.equal(existing.childNodes[3], cardB, 'keyed element B moved without destroying its DOM node');
+  assert.equal(existing.childNodes[4], cardA, 'keyed element A kept its DOM node');
+  assert.equal(cardB.textContent, 'Card B updated');
+});
