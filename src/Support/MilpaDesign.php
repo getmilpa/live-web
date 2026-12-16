@@ -21,6 +21,9 @@ namespace Milpa\Live\Support;
  * install can instead point `MILPA_DESIGN_PATH` at a local `milpa-design`
  * checkout — every method here checks the env override first and falls back
  * to the npm layout.
+ *
+ * @deprecated Since 0.32.1 (greenhouse decisions/0650): design tokens and stylesheets are
+ *             bundled directly in {@see DesignTokens}; this legacy npm locator has no runtime callers.
  */
 final class MilpaDesign
 {

@@ -180,13 +180,13 @@ final readonly class SignedXhtmlStateTransferCodec implements StateTransferCodec
 
             $attributes[$name] = (string) $attribute->nodeValue;
         }
-        ksort($attributes);
+        ksort($attributes, \SORT_STRING);
 
-        return json_encode([
+        return \Milpa\Support\CanonicalJson::encode([
             'tag' => $node->tagName,
             'attributes' => $attributes,
             'payload' => trim($node->textContent),
-        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        ]);
     }
 
     /**
