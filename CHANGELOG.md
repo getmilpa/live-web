@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.1](https://github.com/getmilpa/live-web/compare/v0.32.0...v0.32.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **live-web:** delegate RootResolver and canonical JSON signing to milpa/core and deprecate MilpaDesign ([#99](https://github.com/getmilpa/live-web/issues/99)) ([dc6627a](https://github.com/getmilpa/live-web/commit/dc6627a18e94b13b3dfce86a9313042da6de1f9f))
+
 ## [0.32.0](https://github.com/getmilpa/live-web/compare/v0.31.1...v0.32.0) (2026-12-16)
 
 
