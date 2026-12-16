@@ -142,11 +142,9 @@ final readonly class HmacCsrfGuard implements CsrfGuardInterface, CsrfTokenLifet
      */
     private function signature(string $sessionId, array $payload): string
     {
-        ksort($payload);
-
         return hash_hmac(
             'sha256',
-            $sessionId . "\n" . json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            $sessionId . "\n" . \Milpa\Support\CanonicalJson::encode($payload),
             $this->secret,
         );
     }

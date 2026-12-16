@@ -124,24 +124,6 @@ final readonly class HmacStateSigner implements StateSignerInterface
      */
     private function canonicalJson(array $data): string
     {
-        return json_encode($this->sortKeys($data), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-    }
-
-    private function sortKeys(mixed $value): mixed
-    {
-        if (!is_array($value)) {
-            return $value;
-        }
-
-        if (array_is_list($value)) {
-            return array_map(fn (mixed $item): mixed => $this->sortKeys($item), $value);
-        }
-
-        ksort($value);
-        foreach ($value as $key => $item) {
-            $value[$key] = $this->sortKeys($item);
-        }
-
-        return $value;
+        return \Milpa\Support\CanonicalJson::encode($data);
     }
 }
