@@ -281,6 +281,20 @@ The client contract is measured by execution: `npm test` (or
 stub page and asserts the guards (both runtimes), the Alpine-first path, the queue order, the
 no-override error, the replace path and the CSRF refresh.
 
+### Tabs and disclosures
+
+`PrimitivesHtmlRenderer` uses manual tab activation. Left and Right move focus in a horizontal
+list, Up and Down in a vertical list. The arrow keys wrap and skip disabled tabs. Home and End
+move to the first and last enabled tabs. Enter or Space selects the focused tab and sends the
+action. When focus leaves the list, its selected tab becomes the entry point again.
+
+While a selection is pending, the list exposes `aria-busy` and the buttons expose
+`aria-disabled`. The runtime ignores repeated activation and keeps the focused button in the
+document. If focus moves elsewhere, the response respects that choice.
+
+Named disclosures send the requested `open` value from the current `details` element. This
+lets a user reopen a disclosure after the browser closed it when a sibling opened.
+
 ## What's inside
 
 | Namespace | What it provides |

@@ -78,6 +78,7 @@ final class PrimitivesHtmlRendererTest extends TestCase
             ['title' => 'Payment failed', 'body' => 'Update card.', 'tone' => 'danger'],
         ));
         self::assertStringContainsString('mui-callout mui-callout--danger', $callout->output);
+        self::assertStringStartsWith('<div ', $callout->output);
         self::assertStringContainsString('role="alert"', $callout->output);
         self::assertStringContainsString('aria-live="assertive"', $callout->output);
 
@@ -86,6 +87,8 @@ final class PrimitivesHtmlRendererTest extends TestCase
             ['title' => 'Saved', 'tone' => 'success'],
         ));
         self::assertStringContainsString('mui-callout mui-callout--success', $successCallout->output);
+        self::assertStringStartsWith('<div ', $successCallout->output);
+        self::assertStringContainsString('role="status"', $successCallout->output);
 
         $infoCallout = $renderer->render(new CalloutComponent(), new RenderRequest(
             new ComponentContext('cal-3'),
@@ -158,6 +161,28 @@ final class PrimitivesHtmlRendererTest extends TestCase
         self::assertStringContainsString('data-milpa-controlled="true"', $disclosure->output);
         self::assertStringContainsString('open="open"', $disclosure->output);
         self::assertStringContainsString('Training notes', $disclosure->output);
-        self::assertStringContainsString("act('toggle', {})", $disclosure->output);
+        self::assertStringContainsString("act('toggle', { open: !\$el.closest('details').open })", $disclosure->output);
+    }
+
+    public function testTabsKeepOneEnabledTabStopAndExposePendingStateWithoutDisablingFocus(): void
+    {
+        $tabs = $this->renderer()->render(new TabsComponent(), new RenderRequest(
+            new ComponentContext('tabs'),
+            ['tabs' => [
+                ['id' => 'locked', 'label' => 'Admin', 'disabled' => true],
+                ['id' => 'first', 'label' => 'First'],
+                ['id' => 'second', 'label' => 'Second'],
+            ]],
+        ))->output;
+
+        self::assertStringContainsString('@keydown="moveTabFocus($event)"', $tabs);
+        self::assertStringContainsString('@focusin="syncTabStop($event)"', $tabs);
+        self::assertStringContainsString('@focusout="syncTabStop($event)"', $tabs);
+        self::assertStringContainsString(':aria-busy=', $tabs);
+        self::assertSame(2, substr_count($tabs, ':aria-disabled='));
+        self::assertStringNotContainsString(':disabled=', $tabs);
+        self::assertSame(1, substr_count($tabs, ' disabled="disabled"'));
+        self::assertSame(1, substr_count($tabs, 'aria-selected="true" tabindex="0"'));
+        self::assertSame(2, substr_count($tabs, 'aria-selected="false" tabindex="-1"'));
     }
 }
