@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.0](https://github.com/getmilpa/live-web/compare/v0.32.1...v0.33.0) (2026-12-16)
+
+
+### Features
+
+* add PrimitivesHtmlRenderer for Dynamic UI v2 primitives and non-destructive keyed DOM morphing ([#101](https://github.com/getmilpa/live-web/issues/101)) ([6434b86](https://github.com/getmilpa/live-web/commit/6434b86be022f742b9adf200b06d7b2c258cdfa9))
+
 ## [0.32.1](https://github.com/getmilpa/live-web/compare/v0.32.0...v0.32.1) (2026-12-16)
 
 
