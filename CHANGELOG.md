@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.1](https://github.com/getmilpa/live-web/compare/v0.34.0...v0.34.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **live-web:** preserve tab focus and sync named disclosures ([#105](https://github.com/getmilpa/live-web/issues/105)) ([dfb8a1d](https://github.com/getmilpa/live-web/commit/dfb8a1d21d30a0c40987e01f10c7bc69a8b86b13))
+
 ## [0.34.0](https://github.com/getmilpa/live-web/compare/v0.33.0...v0.34.0) (2026-12-16)
 
 
