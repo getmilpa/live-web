@@ -125,7 +125,7 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
 
         $baseClass = $direction === 'horizontal' ? 'mui-cluster' : 'mui-stack';
         $classes = [$baseClass];
-        if ($gap === 'sm' || $gap === 'lg') {
+        if (\in_array($gap, ['none', 'xs', 'sm', 'lg', 'xl'], true)) {
             $classes[] = $baseClass . '--' . $gap;
         }
 
@@ -152,9 +152,13 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
     {
         $label = (string) ($meta['label'] ?? '');
         $tone = (string) ($meta['tone'] ?? 'neutral');
+        $size = (string) ($meta['size'] ?? 'md');
         $dot = (bool) ($meta['dot'] ?? false);
 
         $classes = ['mui-badge'];
+        if ($size === 'sm' || $size === 'lg') {
+            $classes[] = 'mui-badge--' . $size;
+        }
         if ($tone !== 'neutral') {
             $classes[] = 'mui-badge--' . $tone;
         }
@@ -183,7 +187,9 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
         $urgency = (string) ($meta['urgency'] ?? 'polite');
 
         $cssTone = match ($tone) {
-            'tip', 'success' => 'tip',
+            'tip' => 'tip',
+            'success' => 'success',
+            'info' => 'info',
             'warning' => 'warning',
             'danger' => 'danger',
             default => 'note',
@@ -221,6 +227,7 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
         $indeterminate = (bool) ($data['indeterminate'] ?? false);
         $label = (string) ($meta['label'] ?? '');
         $tone = (string) ($meta['tone'] ?? 'accent');
+        $size = (string) ($meta['size'] ?? 'md');
         $showValue = (bool) ($meta['showValue'] ?? true);
 
         $pct = (int) round(($value / $max) * 100.0);
@@ -228,40 +235,43 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
         if ($tone !== 'accent') {
             $barClasses[] = 'mui-progress--' . $tone;
         }
+        if ($size === 'sm' || $size === 'lg') {
+            $barClasses[] = 'mui-progress--' . $size;
+        }
 
         $rootAttrs = Html::attrs(array_merge($baseRoot, [
-            'class' => 'mui-stack mui-stack--sm',
+            'class' => 'mui-progress-group',
             'data-milpa-component-id' => $id,
             'x-data' => $this->componentWireData($id),
         ]));
 
+        $labelId = $id . '-label';
         $header = '';
-        if ($label !== '' || ($showValue && !$indeterminate)) {
-            $header .= '<div class="mui-cluster mui-cluster--sm">';
-            if ($label !== '') {
-                $header .= '<span>' . Html::escape($label) . '</span>';
-            }
-            if ($showValue && !$indeterminate) {
-                $header .= '<span class="mui-badge">' . $pct . '%</span>';
-            }
-            $header .= '</div>';
+        if ($label !== '') {
+            $header .= '<span class="mui-progress-group__label" id="' . Html::escape($labelId) . '">' . Html::escape($label) . '</span>';
+        }
+        if ($showValue && !$indeterminate) {
+            $header .= '<span class="mui-progress-group__value">' . $pct . '%</span>';
         }
 
         $trackAttrs = Html::attrs([
             'class' => implode(' ', $barClasses),
             'role' => 'progressbar',
-            'aria-label' => $label !== '' ? $label : 'Progress',
+            'aria-labelledby' => $label !== '' ? $labelId : null,
+            'aria-label' => $label === '' ? 'Progress' : null,
             'aria-valuemin' => '0',
             'aria-valuemax' => (string) $max,
             'aria-valuenow' => $indeterminate ? null : (string) $value,
             'data-indeterminate' => $indeterminate ? 'true' : 'false',
         ]);
 
-        $barWidth = $indeterminate ? '100%' : ($pct . '%');
+        $barHtml = $indeterminate
+            ? '<span class="mui-progress__bar"></span>'
+            : '<span class="mui-progress__bar" style="width:' . $pct . '%"></span>';
 
         return '<div ' . $rootAttrs . '>'
             . $header
-            . '<div ' . $trackAttrs . '><span class="mui-progress__bar" style="width:' . $barWidth . '"></span></div>'
+            . '<div ' . $trackAttrs . '>' . $barHtml . '</div>'
             . '</div>';
     }
 
@@ -275,6 +285,9 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
         $activeTab = (string) ($data['activeTab'] ?? '');
         $tabs = \is_array($meta['tabs'] ?? null) ? $meta['tabs'] : [];
         $variant = (string) ($meta['variant'] ?? 'line');
+        $size = (string) ($meta['size'] ?? 'md');
+        $orientation = (string) ($meta['orientation'] ?? 'horizontal');
+        $busy = (bool) ($meta['busy'] ?? false);
 
         $rootAttrs = Html::attrs(array_merge($baseRoot, [
             'class' => 'mui-stack mui-stack--sm',
@@ -283,7 +296,21 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
             'x-data' => $this->componentWireData($id),
         ]));
 
-        $listClass = $variant === 'pill' ? 'mui-tabs mui-tabs--pill' : 'mui-tabs';
+        $listClasses = ['mui-tabs'];
+        if ($variant === 'pill') {
+            $listClasses[] = 'mui-tabs--pill';
+        }
+        if ($size === 'sm') {
+            $listClasses[] = 'mui-tabs--sm';
+        }
+
+        $listAttrs = Html::attrs([
+            'class' => implode(' ', $listClasses),
+            'role' => 'tablist',
+            'aria-orientation' => $orientation === 'vertical' ? 'vertical' : null,
+            'aria-busy' => $busy ? 'true' : null,
+        ]);
+
         $buttons = [];
         $panels = [];
 
@@ -327,6 +354,7 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
                 'role' => 'tabpanel',
                 'id' => $panelId,
                 'aria-labelledby' => $btnId,
+                'tabindex' => '0',
                 'data-milpa-key' => 'panel-' . $tabId,
                 'hidden' => $selected ? null : 'hidden',
             ]);
@@ -334,7 +362,7 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
         }
 
         return '<div ' . $rootAttrs . '>'
-            . '<div class="' . $listClass . '" role="tablist">' . implode('', $buttons) . '</div>'
+            . '<div ' . $listAttrs . '>' . implode('', $buttons) . '</div>'
             . implode('', $panels)
             . '</div>';
     }
@@ -351,21 +379,32 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
         $title = (string) ($meta['title'] ?? '');
         $summary = (string) ($meta['summary'] ?? '');
         $body = (string) ($meta['body'] ?? '');
+        $name = (string) ($meta['name'] ?? '');
+        $appearance = (string) ($meta['appearance'] ?? 'bordered');
         $children = trim((string) ($props['childrenHtml'] ?? ''));
 
+        $classes = ['mui-disclosure'];
+        if ($appearance === 'ghost' || $appearance === 'card') {
+            $classes[] = 'mui-disclosure--' . $appearance;
+        }
+
         $rootAttrs = Html::attrs(array_merge($baseRoot, [
-            'class' => 'mui-faq__item',
+            'class' => implode(' ', $classes),
+            'name' => $name !== '' ? $name : null,
             'data-milpa-component-id' => $id,
             'data-milpa-controlled' => 'true',
             'open' => $open ? 'open' : null,
             'x-data' => $this->componentWireData($id),
         ]));
 
-        $summaryExtra = $summary !== '' ? ' <span class="mui-badge">' . Html::escape($summary) . '</span>' : '';
-        $summaryHtml = '<summary class="mui-faq__q" @click.prevent="act(\'toggle\', {})"><span>'
+        $metaHtml = $summary !== ''
+            ? '<span class="mui-disclosure__meta"><span class="mui-badge">' . Html::escape($summary) . '</span></span>'
+            : '';
+        $summaryHtml = '<summary class="mui-disclosure__trigger" @click.prevent="act(\'toggle\', {})">'
             . Html::escape($title)
-            . $summaryExtra
-            . '</span></summary>';
+            . $metaHtml
+            . '<span class="mui-disclosure__chevron" aria-hidden="true"></span>'
+            . '</summary>';
 
         $bodyHtml = '';
         if ($body !== '') {
@@ -375,7 +414,7 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
 
         return '<details ' . $rootAttrs . '>'
             . $summaryHtml
-            . '<div class="mui-faq__a">' . $bodyHtml . '</div>'
+            . '<div class="mui-disclosure__body">' . $bodyHtml . '</div>'
             . '</details>';
     }
 

@@ -23,7 +23,7 @@
     "php": ">=8.3",
     "ext-dom": "*",
     "milpa/core": ">=0.16 <1.0",
-    "milpa/live": ">=0.28 <1.0",
+    "milpa/live": ">=0.29 <1.0",
     "composer-runtime-api": "^2.2"
   },
   "require-dev": {
