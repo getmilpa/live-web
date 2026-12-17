@@ -215,6 +215,31 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
         return '<div ' . $attrs . '>' . $inner . '</div>';
     }
 
+    /** Expand a finite, nonnegative progress number without rounding small fractions to zero. */
+    private static function ariaDecimal(float $value): string
+    {
+        if ($value === 0.0) {
+            return '0';
+        }
+
+        // JSON supplies locale-independent digits. Its exponent form has one digit before the point.
+        $number = json_encode($value, \JSON_THROW_ON_ERROR);
+        if (!str_contains($number, 'e')) {
+            return $number;
+        }
+
+        [$mantissa, $exponent] = explode('e', $number);
+        $digits = rtrim(str_replace('.', '', $mantissa), '0');
+        $point = 1 + (int) $exponent;
+        if ($point <= 0) {
+            return '0.' . str_repeat('0', -$point) . $digits;
+        }
+
+        return $point >= strlen($digits)
+            ? str_pad($digits, $point, '0')
+            : substr($digits, 0, $point) . '.' . substr($digits, $point);
+    }
+
     /**
      * @param array<string, mixed>  $data
      * @param array<string, mixed>  $meta
@@ -222,8 +247,10 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
      */
     private function renderProgress(string $id, array $data, array $meta, array $baseRoot): string
     {
-        $max = is_numeric($data['max'] ?? null) && (float) $data['max'] > 0.0 ? (float) $data['max'] : 100.0;
-        $value = is_numeric($data['value'] ?? null) ? max(0.0, min($max, (float) $data['value'])) : 0.0;
+        $max = is_numeric($data['max'] ?? null) ? (float) $data['max'] : 100.0;
+        $max = is_finite($max) && $max > 0.0 ? $max : 100.0;
+        $value = is_numeric($data['value'] ?? null) ? (float) $data['value'] : 0.0;
+        $value = is_finite($value) ? max(0.0, min($max, $value)) : 0.0;
         $indeterminate = (bool) ($data['indeterminate'] ?? false);
         $label = (string) ($meta['label'] ?? '');
         $tone = (string) ($meta['tone'] ?? 'accent');
@@ -260,8 +287,8 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
             'aria-labelledby' => $label !== '' ? $labelId : null,
             'aria-label' => $label === '' ? 'Progress' : null,
             'aria-valuemin' => '0',
-            'aria-valuemax' => (string) $max,
-            'aria-valuenow' => $indeterminate ? null : (string) $value,
+            'aria-valuemax' => self::ariaDecimal($max),
+            'aria-valuenow' => $indeterminate ? null : self::ariaDecimal($value),
             'data-indeterminate' => $indeterminate ? 'true' : 'false',
         ]);
 

@@ -27,6 +27,7 @@ use Milpa\Live\Transport\XhtmlStateTransferCodec;
 use Milpa\Live\ValueObjects\ComponentContext;
 use Milpa\Live\ValueObjects\RenderRequest;
 use Milpa\Live\ValueObjects\RenderTarget;
+use Milpa\Live\ValueObjects\StateSnapshot;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -95,6 +96,43 @@ final class PrimitivesHtmlRendererTest extends TestCase
             ['title' => 'Notice', 'tone' => 'info'],
         ));
         self::assertStringContainsString('mui-callout mui-callout--info', $infoCallout->output);
+    }
+
+    public function testProgressUsesPlainDecimalAriaValuesAcrossTheFloatRange(): void
+    {
+        $renderer = $this->renderer();
+        foreach ([
+            [100000000000000, 100000000000000, '100000000000000', '100000000000000'],
+            [12.375, 25.5, '12.375', '25.5'],
+            [1.25e-7, 1.0e-5, '0.000000125', '0.00001'],
+            [1.2e17, 1.0e20, '120000000000000000', '100000000000000000000'],
+            [5.0e-324, 1.0, '0.' . str_repeat('0', 323) . '5', '1'],
+            [-0.0, 1.0, '0', '1'],
+            [1.0000000000000002, 2.0, '1.0000000000000002', '2'],
+            [12.3, 10.25, '10.25', '10.25'],
+        ] as [$value, $max, $nowText, $maxText]) {
+            $output = $renderer->render(new ProgressComponent(), new RenderRequest(
+                new ComponentContext('decimal'),
+                ['value' => $value, 'max' => $max],
+            ))->output;
+            self::assertStringContainsString('aria-valuemin="0"', $output);
+            self::assertStringContainsString('aria-valuemax="' . $maxText . '"', $output);
+            self::assertStringContainsString('aria-valuenow="' . $nowText . '"', $output);
+        }
+    }
+
+    public function testRestoredNumericStringsThatOverflowCannotEmitInfiniteAriaBounds(): void
+    {
+        $output = $this->renderer()->render(new ProgressComponent(), new RenderRequest(
+            new ComponentContext('restored'),
+            state: new StateSnapshot('restored', 'progress', ProgressComponent::contract()->contractVersion, [
+                'value' => '1e999',
+                'max' => '1e999',
+            ]),
+        ))->output;
+        self::assertStringContainsString('aria-valuemax="100"', $output);
+        self::assertStringContainsString('aria-valuenow="0"', $output);
+        self::assertStringContainsString('width:0%', $output);
     }
 
     public function testRendersProgressTabsAndDisclosureWithAriaAndLiveWireHooks(): void
