@@ -54,6 +54,15 @@ final class SignedXhtmlStateTransferCodecTest extends TestCase
         self::assertStringContainsString('sig-value=', $signed);
     }
 
+    public function testDecodeStateRequiresAnEnvelopeWithARootElement(): void
+    {
+        $codec = new SignedXhtmlStateTransferCodec(new XhtmlStateTransferCodec(), new HmacStateSigner('lab-secret-for-signatures', ttlSeconds: 300));
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Invalid signed Milpa XHTML envelope.');
+        $codec->decodeState('<!-- missing document element -->');
+    }
+
     public function testDecodeStateRoundTripsAnUntamperedEnvelope(): void
     {
         $codec = new SignedXhtmlStateTransferCodec(new XhtmlStateTransferCodec(), new HmacStateSigner('lab-secret-for-signatures', ttlSeconds: 300));

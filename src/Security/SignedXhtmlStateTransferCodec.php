@@ -238,6 +238,8 @@ final readonly class SignedXhtmlStateTransferCodec implements StateTransferCodec
 
     private function saveElement(DOMElement $node): string
     {
-        return $node->ownerDocument->saveXML($node) ?: '';
+        $document = $node->ownerDocument ?? throw new \RuntimeException('The signed XHTML element needs an owner document.');
+
+        return $document->saveXML($node) ?: '';
     }
 }

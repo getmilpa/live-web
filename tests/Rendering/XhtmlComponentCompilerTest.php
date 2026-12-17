@@ -81,6 +81,15 @@ final class XhtmlComponentCompilerTest extends TestCase
         self::assertStringContainsString('x-for="item in selected"', $compiled->output);
     }
 
+    public function testCompileRejectsAComponentWithoutTheMilpaPrefix(): void
+    {
+        $compiler = new XhtmlComponentCompiler($this->components, ['autocomplete' => $this->renderer]);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Expected a Milpa component tag');
+        $compiler->compile('<autocomplete name="a" source="customers.search" />', $this->context);
+    }
+
     public function testCompileRejectsMultipleRootElements(): void
     {
         $compiler = new XhtmlComponentCompiler($this->components, ['autocomplete' => $this->renderer]);
