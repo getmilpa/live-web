@@ -203,7 +203,7 @@ final readonly class XhtmlComponentCompiler implements MarkupCompilerInterface
 
     private function componentName(DOMElement $node): string
     {
-        if ($node->prefix === 'milpa') {
+        if ($node->prefix === 'milpa' && $node->localName !== null) {
             return $node->localName;
         }
 

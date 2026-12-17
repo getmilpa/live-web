@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.34.2](https://github.com/getmilpa/live-web/compare/v0.34.1...v0.34.2) (2026-12-17)
+
+### Bug Fixes
+
+* Render finite decimal progress bounds and current values, including `100000000000000` and small fractions. Indeterminate progress bars still omit `aria-valuenow`.
+* Keep restored values within the advertised range and handle numeric overflow without emitting invalid ARIA attributes.
+* Check the local component name and owner document before compiling or serializing XHTML.
+
 ## [0.34.1](https://github.com/getmilpa/live-web/compare/v0.34.0...v0.34.1) (2026-12-16)
 
 
