@@ -103,7 +103,7 @@
   // whose backend is a container, for instance — sets `window.MilpaLive.transport` to route the POST
   // through its own bridge (e.g. an IPC channel). It receives (boot, requestBody) and returns a
   // Promise<{ status, data }>. Left unset, the runtime uses a plain fetch (a normal web page).
-  function send(boot, componentRoot, componentId, action, payload) {
+  function send(boot, componentRoot, componentId, action, payload, request) {
     var envelope = envelopeOf(componentRoot, componentId);
     if (!boot || !envelope) {
       return Promise.reject(new Error('live: no boot data or no signed state on this component'));
@@ -116,7 +116,10 @@
       csrfToken: boot.csrfToken,
     };
     var transport = (window.MilpaLive && typeof window.MilpaLive.transport === 'function') ? window.MilpaLive.transport : fetchTransport;
-    return Promise.resolve(transport(boot, requestBody)).then(function (result) {
+    var response;
+    try { response = transport(boot, requestBody); } catch (error) { return Promise.reject(error); }
+    return Promise.resolve(response).then(function (result) {
+      if (request && !request.current(result && result.data)) { return null; }
       if (result && result.status >= 200 && result.status < 300) { refreshCsrf(result.data); }
       return result;
     });
@@ -307,8 +310,162 @@
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
   }
 
-  function syncAttributes(existing, incoming) {
-    var focused = isFocusedControl(existing);
+  // Edit counters contain no text. Deleting and retyping the same text is still an edit.
+  var edits = new WeakMap();
+  var composing = new WeakSet();
+  var submits = new WeakMap();
+  var latest = new WeakMap();
+  var sequence = 0;
+
+  function noteEdit(event) {
+    var field = event.target;
+    edits.set(field, (edits.get(field) || 0) + 1);
+    if (event.type === 'compositionstart') { composing.add(field); }
+    if (event.type === 'compositionend') { composing.delete(field); }
+  }
+  if (typeof document.addEventListener === 'function') {
+    ['input', 'compositionstart', 'compositionend'].forEach(function (name) {
+      document.addEventListener(name, noteEdit, true);
+    });
+    document.addEventListener('submit', function (event) { submits.set(event.target, event); }, true);
+  }
+
+  function textControl(field) {
+    return field.tagName === 'TEXTAREA' || (field.tagName === 'INPUT' && /^(text|search|email|url|tel)$/.test(field.type));
+  }
+
+  function fieldOwner(field) {
+    var owner = field.closest('[data-milpa-component-id]');
+    return owner && owner.getAttribute('data-milpa-component-id');
+  }
+
+  // A page may contain several forms with a "title". A native submit names the form during
+  // dispatch. For a direct action only an unambiguous payload field can be acknowledged.
+  function dispatchedFields(root, payload) {
+    var records = new WeakMap();
+    if (typeof root.querySelectorAll !== 'function') { return records; }
+    var fields = root.querySelectorAll('input[name],textarea[name]');
+    var form = null;
+    var names = new Map();
+    fields.forEach(function (field) {
+      var submit = submits.get(field.form);
+      if (submit && submit.eventPhase) { form = field.form; }
+    });
+    fields.forEach(function (field) {
+      if ((form && field.form !== form) || field.matches(':disabled')) { return; }
+      names.set(field.name, (names.get(field.name) || 0) + 1);
+    });
+    fields.forEach(function (field) {
+      if (!textControl(field)) { return; }
+      var name = field.name;
+      var sent = (!form || field.form === form) && names.get(name) === 1 && !field.matches(':disabled')
+        && Object.prototype.hasOwnProperty.call(payload, name) && payload[name] === field.value;
+      records.set(field, {
+        name: name, id: field.id, type: field.type, owner: fieldOwner(field), form: field.form,
+        generation: edits.get(field), composing: composing.has(field),
+        submittedValue: sent ? field.value : null,
+      });
+    });
+    return records;
+  }
+
+  function beginAction(root, self, action, payload) {
+    var id = self.componentId;
+    var requestId = ++sequence;
+    latest.set(root, requestId);
+    latest.set(self, requestId);
+    return {
+      fields: dispatchedFields(root, payload || {}),
+      names: new Set(Object.keys(payload || {})),
+      ownsBusy: function () { return latest.get(self) === requestId; },
+      current: function (data, rendered) {
+        var owner = rendered || root;
+        return latest.get(root) === requestId && this.ownsBusy() && owner.isConnected !== false
+          && (owner === root || !latest.has(owner))
+          && (!owner.getAttribute || owner.getAttribute('data-milpa-component-id') === id)
+          && (!data || ((!data.componentId || data.componentId === id) && (!data.action || data.action === action)));
+      },
+    };
+  }
+
+  function sameField(field, record) {
+    return field.name === record.name && field.id === record.id && field.type === record.type
+      && fieldOwner(field) === record.owner;
+  }
+
+  function localModel(field) {
+    var scope = field.closest('[x-data]');
+    if (scope && /^milpaField\(/.test(scope.getAttribute('x-data')) && window.Alpine && window.Alpine.$data) {
+      return window.Alpine.$data(scope);
+    }
+    return null;
+  }
+
+  function keepDraft(field, request) {
+    var record = request.fields.get(field);
+    if (!record) { return request.names.has(field.name) || edits.has(field); }
+    if (record.composing || composing.has(field) || record.generation !== edits.get(field)) { return true; }
+    if (record.submittedValue === null) {
+      return request.names.has(record.name) && (edits.has(field) || field.value !== field.defaultValue);
+    }
+    return !request.accepted || field.value !== record.submittedValue
+      || field.form !== record.form || !sameField(field, record);
+  }
+
+  // A new wrapper can move the control or re-bind its Alpine model after morphing. Hold a
+  // draft only until that binding settles. Never transfer it across components or ambiguous names.
+  function holdDrafts(root, request) {
+    var held = [];
+    if (typeof root.querySelectorAll !== 'function') { return held; }
+    root.querySelectorAll('input[name],textarea[name]').forEach(function (field) {
+      if (!textControl(field) || !keepDraft(field, request)) { return; }
+      held.push({
+        field: field, name: field.name, id: field.id, type: field.type, owner: fieldOwner(field),
+        formId: field.form && field.form.id, generation: edits.get(field), value: field.value,
+      });
+    });
+    return held;
+  }
+
+  function restoreDrafts(root, held, request) {
+    if (!root || !request.current(null, root)) { return; }
+    var fields;
+    held.forEach(function (draft) {
+      var field = draft.field;
+      if (!root.contains(field)) {
+        fields = fields || Array.from(root.querySelectorAll('input[name],textarea[name]'));
+        var matches = fields.filter(function (candidate) {
+          return sameField(candidate, draft) && (candidate.form && candidate.form.id) === draft.formId;
+        });
+        if (matches.length !== 1) { return; }
+        field = matches[0];
+      }
+      if (composing.has(field) || !sameField(field, draft)) { return; }
+      if (edits.get(field) !== (field === draft.field ? draft.generation : undefined)) { return; }
+      var model = localModel(field);
+      if (model && model.value !== draft.value) { model.value = draft.value; model.dirty = true; }
+      if (field.value !== draft.value) { field.value = draft.value; }
+    });
+  }
+
+  function preserveValue(field, incoming, request) {
+    if (!request || !field.name || !textControl(field)) { return isFocusedControl(field); }
+    if (keepDraft(field, request)) { return true; }
+    var record = request.fields.get(field);
+    if (!record || record.submittedValue === null) { return isFocusedControl(field); }
+
+    // A validation response may have status 200. A missing value is not a reset either.
+    var next = field.tagName === 'TEXTAREA' ? incoming.textContent : incoming.getAttribute('value');
+    if (!sameField(incoming, record) || next === null) { return true; }
+    if (next !== '') { return isFocusedControl(field); }
+
+    // Keep the local model in step without a synthetic input event.
+    var model = localModel(field);
+    if (model && typeof model.reset === 'function') { model.reset(''); }
+    return false;
+  }
+
+  function syncAttributes(existing, incoming, preserve) {
     var tag = existing.tagName ? String(existing.tagName).toUpperCase() : '';
     var keepUncontrolledOpen = (tag === 'DETAILS' || tag === 'DIALOG')
       && incoming.getAttribute('data-milpa-controlled') !== 'true';
@@ -319,7 +476,7 @@
       attr = incoming.attributes[i];
       incomingNames[attr.name] = true;
       if (keepUncontrolledOpen && attr.name === 'open') { continue; }
-      if (focused && (attr.name === 'value' || attr.name === 'checked')) { continue; }
+      if (preserve && (attr.name === 'value' || attr.name === 'checked')) { continue; }
       if (existing.getAttribute(attr.name) !== attr.value) {
         existing.setAttribute(attr.name, attr.value);
       }
@@ -329,7 +486,7 @@
       attr = existing.attributes[i];
       if (!incomingNames[attr.name]) {
         if (keepUncontrolledOpen && attr.name === 'open') { continue; }
-        if (focused && (attr.name === 'value' || attr.name === 'checked')) { continue; }
+        if (preserve && (attr.name === 'value' || attr.name === 'checked')) { continue; }
         existing.removeAttribute(attr.name);
       }
     }
@@ -338,7 +495,7 @@
       existing.open = incoming.hasAttribute ? incoming.hasAttribute('open') : Boolean(incoming.getAttribute('open') !== null);
     }
 
-    if (!focused) {
+    if (!preserve) {
       if (tag === 'INPUT' && (existing.type === 'checkbox' || existing.type === 'radio')) {
         var nextChecked = incoming.hasAttribute ? incoming.hasAttribute('checked') : Boolean(incoming.checked);
         if (existing.checked !== nextChecked) { existing.checked = nextChecked; }
@@ -352,7 +509,7 @@
     }
   }
 
-  function morphChildren(existing, incoming) {
+  function morphChildren(existing, incoming, request) {
     var keyed = {};
     var i, child, key;
     for (i = 0; i < existing.childNodes.length; i++) {
@@ -380,7 +537,7 @@
         } else {
           cursor = cursor ? cursor.nextSibling : null;
         }
-        morphNode(target, nextIn);
+        morphNode(target, nextIn, request);
         continue;
       }
 
@@ -388,7 +545,7 @@
           && (cursor.nodeType !== 1 || cursor.tagName === nextIn.tagName)) {
         var matched = cursor;
         cursor = cursor.nextSibling;
-        morphNode(matched, nextIn);
+        morphNode(matched, nextIn, request);
         continue;
       }
 
@@ -405,7 +562,7 @@
 
   // Non-destructive keyed DOM morphing: preserves active focus/caret, uncontrolled <details>/<dialog>,
   // and unchanged element identities while applying server-rendered updates in place.
-  function morphNode(existing, incoming) {
+  function morphNode(existing, incoming, request) {
     if (!existing || !incoming) { return existing; }
     if (existing.nodeType !== incoming.nodeType) {
       if (existing.parentNode && typeof existing.parentNode.replaceChild === 'function') {
@@ -432,20 +589,21 @@
       return existing;
     }
 
-    syncAttributes(existing, incoming);
+    var preserve = preserveValue(existing, incoming, request);
+    syncAttributes(existing, incoming, preserve);
 
     var tag = String(existing.tagName).toUpperCase();
     if (tag === 'SCRIPT' || tag === 'STYLE') {
       if (existing.textContent !== incoming.textContent) { existing.textContent = incoming.textContent; }
       return existing;
     }
-    if (tag === 'TEXTAREA' && isFocusedControl(existing)) { return existing; }
+    if (tag === 'TEXTAREA' && preserve) { return existing; }
 
-    morphChildren(existing, incoming);
+    morphChildren(existing, incoming, request);
     return existing;
   }
 
-  function tryMorphComponent(componentRoot, html, componentId) {
+  function tryMorphComponent(componentRoot, html, componentId, request) {
     if (!componentRoot || componentRoot.nodeType !== 1 || !componentRoot.attributes || !componentRoot.childNodes) {
       return null;
     }
@@ -466,7 +624,7 @@
     var nextXData = incomingRoot.getAttribute('x-data');
     if (prevXData !== nextXData) { return null; }
 
-    morphNode(componentRoot, incomingRoot);
+    morphNode(componentRoot, incomingRoot, request);
 
     var incomingScript = componentId && typeof tpl.content.querySelector === 'function'
       ? tpl.content.querySelector('script[data-milpa-state="' + selectorValue(componentId) + '"]')
@@ -479,9 +637,10 @@
 
   // Morph in place when possible (preserving focus, scroll, and open disclosure/dialog state);
   // fall back to explicit replacement when root tag or x-data factory changed or on minimal DOM stubs.
-  function replaceComponent(componentRoot, html, componentId) {
+  function replaceComponent(componentRoot, html, componentId, request) {
+    if (!request) { latest.delete(componentRoot); }
     var remembered = activeFieldOf(componentRoot);
-    var morphed = tryMorphComponent(componentRoot, html, componentId);
+    var morphed = tryMorphComponent(componentRoot, html, componentId, request);
     if (morphed) {
       if (remembered && (!document.activeElement || !morphed.contains(document.activeElement))) {
         restoreActiveField(morphed, remembered);
@@ -506,11 +665,22 @@
   // Apply the server's answer: the re-rendered HTML replaces the component root (the new root
   // carries the new signed envelope and its own x-data, so Alpine mounts it fresh), or the
   // component shows the error the server returned.
-  function apply(result, componentRoot, self, componentId) {
+  function apply(result, componentRoot, self, componentId, request) {
     if (result.status >= 200 && result.status < 300 && result.data) {
       return installAssets(result.data.assets).then(function () {
-        if (result.data.html) { replaceComponent(componentRoot, result.data.html, componentId); }
+        if (request) {
+          if (!request.current(result.data)) { return; }
+          request.accepted = !result.data.error && !Object.keys(result.data.errors || {}).length;
+        }
+        var drafts = result.data.html && request ? holdDrafts(componentRoot, request) : [];
+        var rendered;
+        if (result.data.html) {
+          rendered = replaceComponent(componentRoot, result.data.html, componentId, request);
+        }
         applyEffects(result.data.effects);
+        if (drafts.length) {
+          return Promise.resolve().then(function () { restoreDrafts(rendered, drafts, request); });
+        }
       });
     }
     var err = (result.data && (result.data.message || result.data.error)) || ('live: HTTP ' + result.status);
@@ -629,16 +799,19 @@
         var root = rootOf(this);
         this.busy = true;
         this.error = null;
-        return send(bootData(), root, this.componentId, action, payload)
+        var request = beginAction(root, self, action, payload);
+        return send(bootData(), root, this.componentId, action, payload, request)
           .then(function (result) {
-            return apply(result, root, self, self.componentId).then(function () {
-              if (result.status >= 200 && result.status < 300 && result.data && !result.data.html) {
+            if (!result || !request.current(result.data)) { return; }
+            return apply(result, root, self, self.componentId, request).then(function () {
+              if (result.status >= 200 && result.status < 300 && result.data && !result.data.html
+                  && request.current(result.data)) {
                 refreshEnvelope(root, self.componentId, result.data.state);
               }
             });
           })
-          .catch(function (e) { self.error = e.message; })
-          .then(function () { self.busy = false; });
+          .catch(function (e) { if (request.current()) { self.error = e.message; } })
+          .then(function () { if (request.ownsBusy()) { self.busy = false; } });
       },
     };
   }

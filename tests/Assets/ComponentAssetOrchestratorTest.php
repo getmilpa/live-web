@@ -54,6 +54,30 @@ final class ComponentAssetOrchestratorTest extends TestCase
         );
     }
 
+    public function testLiveContributionsMatchPageOrderAndTheFirstContractWins(): void
+    {
+        $missing = new ComponentContract(
+            name: 'missing',
+            contractVersion: '1',
+            presentation: new ComponentPresentation(styles: 'missing.css', script: 'missing.js'),
+        );
+        $later = new ComponentContract(
+            name: 'missing',
+            contractVersion: '1',
+            presentation: new ComponentPresentation(styles: self::FOREIGN . '/badge.css'),
+        );
+        $assets = (new ComponentAssetOrchestrator())->collect([
+            $this->rating(), $missing, $this->badge(), $later, $this->rating(),
+        ]);
+
+        self::assertSame(['missing@1' => 'missing.js'], $assets->unreadable);
+        self::assertSame(['rating@1', 'badge@1'], $assets->emitted);
+        self::assertSame($assets->emitted, array_keys($assets->components));
+        self::assertSame($assets->scripts, $assets->components['rating@1']['scripts']);
+        self::assertSame([], $assets->components['badge@1']['scripts']);
+        self::assertSame(implode("\n", array_column($assets->components, 'styles')), $assets->styles);
+    }
+
     /**
      * F1 — a stranger's component arrives complete: markup scope, styles and script, no consumer edit.
      */

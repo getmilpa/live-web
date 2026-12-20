@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Milpa\Live\Assets;
 
 use Milpa\Live\ValueObjects\ComponentContract;
+use Milpa\Live\ValueObjects\ComponentPresentation;
 
 /**
  * Gathers what the components of one page declared, and emits it once.
@@ -57,7 +58,6 @@ final class ComponentAssetOrchestrator
         $styles = [];
         $scripts = [];
         $messages = [];
-        $emitted = [];
         $unreadable = [];
         $refused = [];
         $components = [];
@@ -65,107 +65,37 @@ final class ComponentAssetOrchestrator
 
         foreach ($contracts as $contract) {
             $key = $contract->name . '@' . $contract->contractVersion;
-
             if (isset($seen[$key])) {
                 continue;
             }
-
+            // Even an empty first declaration owns its version.
             $seen[$key] = true;
             $presentation = $contract->presentation();
-
             if (!$presentation->declaresAnything()) {
                 continue;
             }
 
-            $contributed = false;
-            $componentStyles = [];
-            $componentScripts = [];
-            $componentMessages = [];
-
             $override = $this->overrides?->forComponent($contract->name);
+            $css = $this->files($presentation->styles, $key, $unreadable);
+            $js = $this->files($presentation->script, $key, $unreadable);
+            $words = $this->words($contract, $override, $locale);
 
-            if ($presentation->styles !== null) {
-                $css = $this->read($presentation->styles);
-
-                if ($css === null) {
-                    $unreadable[$key] = $presentation->styles;
-                } else {
-                    $scoped = $this->scoper->scope($css, $this->scopeFor($contract));
-                    $styles[] = $scoped;
-                    $componentStyles[] = $scoped;
-                    $contributed = true;
-                }
-            }
-
-            if ($presentation->script !== null) {
-                $js = $this->read($presentation->script);
-
-                if ($js === null) {
-                    $unreadable[$key] = $presentation->script;
-                } else {
-                    $scripts[] = $js;
-                    $componentScripts[] = $js;
-                    $contributed = true;
-                }
-            }
-
-            // Namespaced by component for the same reason the stylesheet is scoped by it: two
-            // strangers may both call a key `label`, and neither should have to know the other
-            // exists to keep its own word.
-            $words = $this->messages->for($contract, $locale);
-
-            // Laid over BY KEY, and only over keys the component declares: an override may say a
-            // word differently, never invent one the component has no place to print.
-            if ($override?->messages !== null) {
-                $words = array_merge($words, array_intersect_key(
-                    $this->messages->for(new ComponentContract(
-                        name: $contract->name,
-                        contractVersion: $contract->contractVersion,
-                        presentation: $override,
-                    ), $locale),
-                    $words,
-                ));
-            }
-
-            foreach ($words as $messageKey => $message) {
-                $namespaced = $contract->name . '.' . $messageKey;
-                $messages[$namespaced] = $message;
-                $componentMessages[$namespaced] = $message;
-                $contributed = true;
-            }
-
-            // AFTER the component's own, so the cascade does the overriding: an authorized override
-            // is three lines on top of a look, not a reproduction of it. Scoped to the component it
-            // is changing — never to whoever was allowed to change it — because the rules have to
-            // reach the markup that exists.
-            if ($override?->styles !== null) {
-                $css = $this->read($override->styles);
-
-                if ($css === null) {
-                    $unreadable[$key . ' (override)'] = $override->styles;
-                } else {
-                    $scoped = $this->scoper->scope($css, $this->scopeFor($contract));
-                    $styles[] = $scoped;
-                    $componentStyles[] = $scoped;
-                    $contributed = true;
-                }
-            }
-
-            // A stylesheet changes how somebody else's component LOOKS. A script changes what it
-            // DOES, on a page it does not own, and no authorization collected for the first is an
-            // authorization for the second. Refused here rather than trusted to the store, so a
-            // store that hands one over still cannot get it onto the page.
+            // Scope both stylesheets to the component, with the authorized addition last.
+            // Permission to restyle a component never authorizes a script on another page.
+            array_push($css, ...$this->files($override?->styles, $key . ' (override)', $unreadable));
             if ($override?->script !== null) {
                 $refused[$key] = 'an override may not carry a script';
             }
+            if ($css === [] && $js === [] && $words === []) {
+                continue;
+            }
 
-            if ($contributed) {
-                $emitted[] = $key;
-                $components[$key] = [
-                    'styles' => implode("\n", $componentStyles),
-                    'scripts' => $componentScripts,
-                    'messages' => $componentMessages,
-                ];
+            $scoped = array_map(fn (string $style): string => $this->scoper->scope($style, $this->scopeFor($contract)), $css);
+            $components[$key] = ['styles' => implode("\n", $scoped), 'scripts' => $js, 'messages' => $words];
+            array_push($styles, ...$scoped);
+            array_push($scripts, ...$js);
+            foreach ($words as $name => $word) {
+                $messages[$name] = $word;
             }
         }
 
@@ -173,11 +103,60 @@ final class ComponentAssetOrchestrator
             styles: implode("\n", $styles),
             scripts: $scripts,
             messages: $messages,
-            emitted: $emitted,
+            emitted: array_keys($components),
             unreadable: $unreadable,
             refused: $refused,
             components: $components,
         );
+    }
+
+    /**
+     * One declared path contributes at most one resource. An empty file is a
+     * contribution too. Keep the last unreadable path under the original key.
+     *
+     * @param array<string, string> $unreadable
+     *
+     * @return list<string>
+     */
+    private function files(?string $path, string $key, array &$unreadable): array
+    {
+        if ($path === null) {
+            return [];
+        }
+        $contents = $this->read($path);
+        if ($contents === null) {
+            $unreadable[$key] = $path;
+
+            return [];
+        }
+
+        return [$contents];
+    }
+
+    /**
+     * Components may share a word such as `label`. Preserve their namespace in
+     * both the initial page and the live response. An override can translate
+     * an existing key, but cannot add a new one.
+     *
+     * @return array<string, string>
+     */
+    private function words(ComponentContract $contract, ?ComponentPresentation $override, string $locale): array
+    {
+        $words = $this->messages->for($contract, $locale);
+        if ($override?->messages !== null) {
+            $overlay = new ComponentContract(
+                name: $contract->name,
+                contractVersion: $contract->contractVersion,
+                presentation: $override,
+            );
+            $words = array_merge($words, array_intersect_key($this->messages->for($overlay, $locale), $words));
+        }
+        $result = [];
+        foreach ($words as $key => $word) {
+            $result[$contract->name . '.' . $key] = $word;
+        }
+
+        return $result;
     }
 
     /**

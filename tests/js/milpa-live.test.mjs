@@ -337,6 +337,33 @@ test('refused and failed generic actions preserve the UI and report their error'
   assert.equal(component.busy, false);
 });
 
+test('an earlier request cannot renew state or the boot after a retry', async () => {
+  const { p, component, envelope, boot } = applicationComponent();
+  const pending = [];
+  p.sandbox.MilpaLive.transport = () => new Promise(resolve => pending.push(resolve));
+  const earlier = component.act('toggle', {});
+  component.busy = false;
+  const retry = component.act('toggle', {});
+  pending[0]({ status: 200, data: { state: 'stale', csrfToken: 'stale' } });
+  await earlier;
+  assert.equal(component.busy, true);
+  assert.equal(envelope.textContent, '<signed initial/>');
+  assert.equal(JSON.parse(boot.textContent).csrfToken, 'csrf');
+  pending[1]({ status: 200, data: { state: 'next', csrfToken: 'next' } });
+  await retry;
+  assert.equal(component.busy, false);
+  assert.equal(envelope.textContent, 'next');
+  assert.equal(JSON.parse(boot.textContent).csrfToken, 'next');
+});
+
+test('a throwing bridge releases the pending action for a retry', async () => {
+  const { p, component } = applicationComponent();
+  p.sandbox.MilpaLive.transport = () => { throw new Error('Offline'); };
+  await component.act('save', {});
+  assert.equal(component.error, 'Offline');
+  assert.equal(component.busy, false);
+});
+
 test('a successful generic action without replacement HTML still renews its signed envelope', async () => {
   const { p, component, envelope } = applicationComponent();
   p.sandbox.MilpaLive.transport = () => ({ status: 200, data: { state: '<signed next/>' } });
