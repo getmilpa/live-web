@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.3](https://github.com/getmilpa/live-web/compare/v0.34.2...v0.34.3) (2026-12-20)
+
+
+### Bug Fixes
+
+* **live-web:** reset only the fields confirmed by a live submission ([#109](https://github.com/getmilpa/live-web/issues/109)) ([88a3423](https://github.com/getmilpa/live-web/commit/88a34239d7550f75d559d32ac7bb2e0e57fb094c))
+
 ## [0.34.2](https://github.com/getmilpa/live-web/compare/v0.34.1...v0.34.2) (2026-12-17)
 
 ### Bug Fixes
