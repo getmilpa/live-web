@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.4](https://github.com/getmilpa/live-web/compare/v0.34.3...v0.34.4) (2026-12-20)
+
+
+### Bug Fixes
+
+* **live-web:** reject damaged nonce journals and serialize atomic replacements ([#112](https://github.com/getmilpa/live-web/issues/112)) ([163e7b5](https://github.com/getmilpa/live-web/commit/163e7b53b1dea9d2e3055120a78c440a40729d5b))
+
 ## [0.34.3](https://github.com/getmilpa/live-web/compare/v0.34.2...v0.34.3) (2026-12-20)
 
 
