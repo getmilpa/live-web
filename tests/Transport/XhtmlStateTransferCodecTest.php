@@ -72,4 +72,23 @@ final class XhtmlStateTransferCodecTest extends TestCase
         $this->expectException(\RuntimeException::class);
         $codec->decodeState('<milpa-state component-id="x" component="y" version="1" encoding="json.base64">not-base64!!!</milpa-state>');
     }
+
+    public function testStateRejectsAnInteractionRootAndRestoresTheXmlErrorMode(): void
+    {
+        $previous = libxml_use_internal_errors(false);
+        try {
+            $this->expectException(\RuntimeException::class);
+            $this->expectExceptionMessage('Expected <milpa-state> transfer envelope.');
+            (new XhtmlStateTransferCodec())->decodeState('<milpa-interaction/>');
+        } finally {
+            self::assertFalse(libxml_use_internal_errors($previous));
+        }
+    }
+
+    public function testStateRejectsAValidScalarJsonPayload(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Invalid JSON payload in Milpa transfer envelope.');
+        (new XhtmlStateTransferCodec())->decodeState('<milpa-state>MQ==</milpa-state>');
+    }
 }

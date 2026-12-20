@@ -14,9 +14,8 @@ declare(strict_types=1);
 
 namespace Milpa\Live\Transport;
 
-use DOMDocument;
-use DOMElement;
 use Milpa\Live\Contracts\Transport\StateTransferCodecInterface;
+use Milpa\Live\Support\Html;
 use Milpa\Live\ValueObjects\InteractionRequest;
 use Milpa\Live\ValueObjects\StateSnapshot;
 
@@ -38,14 +37,12 @@ final class XhtmlStateTransferCodec implements StateTransferCodecInterface
      */
     public function encodeState(StateSnapshot $snapshot): string
     {
-        $payload = $this->encodePayload($this->snapshotToArray($snapshot));
-
         return sprintf(
             '<milpa-state component-id="%s" component="%s" version="%s" encoding="json.base64">%s</milpa-state>',
-            $this->escape($snapshot->componentId),
-            $this->escape($snapshot->componentName),
-            $this->escape($snapshot->version),
-            $payload,
+            Html::escape($snapshot->componentId),
+            Html::escape($snapshot->componentName),
+            Html::escape($snapshot->version),
+            $this->encodePayload($this->snapshotToArray($snapshot)),
         );
     }
 
@@ -57,10 +54,9 @@ final class XhtmlStateTransferCodec implements StateTransferCodecInterface
      */
     public function decodeState(string $encoded): StateSnapshot
     {
-        $node = $this->loadSingleElement($encoded, 'milpa-state');
-        $data = $this->decodePayload($node->textContent);
+        $node = XhtmlEnvelope::parse($encoded, 'milpa-state');
 
-        return $this->snapshotFromArray($data);
+        return $this->snapshotFromArray($this->decodePayload($node->textContent));
     }
 
     /**
@@ -80,9 +76,9 @@ final class XhtmlStateTransferCodec implements StateTransferCodecInterface
 
         return sprintf(
             '<milpa-interaction component-id="%s" component="%s" action="%s" encoding="json.base64">%s</milpa-interaction>',
-            $this->escape($request->componentId),
-            $this->escape($request->componentName),
-            $this->escape($request->action),
+            Html::escape($request->componentId),
+            Html::escape($request->componentName),
+            Html::escape($request->action),
             $payload,
         );
     }
@@ -95,7 +91,7 @@ final class XhtmlStateTransferCodec implements StateTransferCodecInterface
      */
     public function decodeInteraction(string $encoded): InteractionRequest
     {
-        $node = $this->loadSingleElement($encoded, 'milpa-interaction');
+        $node = XhtmlEnvelope::parse($encoded, 'milpa-interaction');
         $data = $this->decodePayload($node->textContent);
 
         return new InteractionRequest(
@@ -160,36 +156,5 @@ final class XhtmlStateTransferCodec implements StateTransferCodecInterface
         }
 
         return $data;
-    }
-
-    private function loadSingleElement(string $encoded, string $tag): DOMElement
-    {
-        $document = new DOMDocument('1.0', 'UTF-8');
-        $previous = libxml_use_internal_errors(true);
-
-        try {
-            $ok = $document->loadXML('<?xml version="1.0" encoding="UTF-8"?>' . trim($encoded));
-            if (!$ok || $document->documentElement === null) {
-                throw new \RuntimeException("Invalid XHTML transfer envelope: {$tag}");
-            }
-
-            // $document->documentElement is declared ?DOMElement; the null
-            // branch already threw above, so $root is provably a DOMElement
-            // here -- only the tag name still needs checking.
-            $root = $document->documentElement;
-            if ($root->tagName !== $tag) {
-                throw new \RuntimeException("Expected <{$tag}> transfer envelope.");
-            }
-
-            return $root;
-        } finally {
-            libxml_clear_errors();
-            libxml_use_internal_errors($previous);
-        }
-    }
-
-    private function escape(string $value): string
-    {
-        return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 }

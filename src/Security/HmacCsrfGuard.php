@@ -66,7 +66,7 @@ final readonly class HmacCsrfGuard implements CsrfGuardInterface, CsrfTokenLifet
         ];
         $payload['signature'] = $this->signature($sessionId, $payload);
 
-        return $this->base64UrlEncode(json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        return Base64UrlJson::encode($payload);
     }
 
     /**
@@ -83,11 +83,8 @@ final readonly class HmacCsrfGuard implements CsrfGuardInterface, CsrfTokenLifet
         }
 
         $now = $this->now();
-        if ((int) ($payload['issuedAt'] ?? 0) > $now + $this->clockSkewSeconds) {
-            return false;
-        }
-
-        if ((int) ($payload['expiresAt'] ?? 0) < $now - $this->clockSkewSeconds) {
+        if ((int) ($payload['issuedAt'] ?? 0) > $now + $this->clockSkewSeconds
+            || (int) ($payload['expiresAt'] ?? 0) < $now - $this->clockSkewSeconds) {
             return false;
         }
 
@@ -105,11 +102,8 @@ final readonly class HmacCsrfGuard implements CsrfGuardInterface, CsrfTokenLifet
     public function remaining(string $token): int
     {
         $payload = $this->payload($token);
-        if ($payload === null) {
-            return 0;
-        }
 
-        return max(0, (int) ($payload['expiresAt'] ?? 0) - $this->now());
+        return $payload === null ? 0 : max(0, (int) ($payload['expiresAt'] ?? 0) - $this->now());
     }
 
     /** The lifetime every issued token starts with, in seconds. */
@@ -124,12 +118,10 @@ final readonly class HmacCsrfGuard implements CsrfGuardInterface, CsrfTokenLifet
     private function payload(string $token): ?array
     {
         try {
-            $payload = json_decode($this->base64UrlDecode($token), true, flags: JSON_THROW_ON_ERROR);
+            return Base64UrlJson::decode($token);
         } catch (\Throwable) {
             return null;
         }
-
-        return is_array($payload) ? $payload : null;
     }
 
     private function now(): int
@@ -147,18 +139,5 @@ final readonly class HmacCsrfGuard implements CsrfGuardInterface, CsrfTokenLifet
             $sessionId . "\n" . \Milpa\Support\CanonicalJson::encode($payload),
             $this->secret,
         );
-    }
-
-    private function base64UrlEncode(string $value): string
-    {
-        return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
-    }
-
-    private function base64UrlDecode(string $value): string
-    {
-        $padded = str_pad(strtr($value, '-_', '+/'), strlen($value) % 4 === 0 ? strlen($value) : strlen($value) + 4 - strlen($value) % 4, '=');
-        $decoded = base64_decode($padded, true);
-
-        return $decoded === false ? '' : $decoded;
     }
 }
