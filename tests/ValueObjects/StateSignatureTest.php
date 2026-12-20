@@ -54,4 +54,22 @@ final class StateSignatureTest extends TestCase
         self::assertSame(0, $signature->issuedAt);
         self::assertSame([], $signature->claims);
     }
+
+    public function testClaimsKeepTheirWireBytesWithUnicodeSlashesAndOptionalPadding(): void
+    {
+        $claims = ['name' => 'á⇄/路', 'id' => 'demo'];
+        $encoded = 'eyJuYW1lIjoiw6Hih4Qv6LevIiwiaWQiOiJkZW1vIn0';
+        $signature = new StateSignature('hmac-sha256', 'value', 1, 2, 'nonce', $claims);
+
+        self::assertSame($encoded, $signature->toAttributes()['sig-claims']);
+        self::assertSame($claims, StateSignature::fromAttributes(['sig-claims' => $encoded . '='])->claims);
+        self::assertSame([], StateSignature::fromAttributes(['sig-claims' => 'MQ'])->claims);
+    }
+
+    public function testInvalidBase64InClaimsIsRejected(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Invalid base64url signature claims.');
+        StateSignature::fromAttributes(['sig-claims' => '!']);
+    }
 }

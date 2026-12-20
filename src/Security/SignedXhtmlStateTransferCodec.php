@@ -14,12 +14,12 @@ declare(strict_types=1);
 
 namespace Milpa\Live\Security;
 
-use DOMDocument;
 use DOMElement;
 use Milpa\Live\Contracts\Security\NonceStoreInterface;
 use Milpa\Live\Contracts\Security\ReplayedNonceException;
 use Milpa\Live\Contracts\Security\StateSignerInterface;
 use Milpa\Live\Contracts\Transport\StateTransferCodecInterface;
+use Milpa\Live\Transport\XhtmlEnvelope;
 use Milpa\Live\ValueObjects\InteractionRequest;
 use Milpa\Live\ValueObjects\StateSignature;
 use Milpa\Live\ValueObjects\StateSnapshot;
@@ -77,13 +77,7 @@ final readonly class SignedXhtmlStateTransferCodec implements StateTransferCodec
         [$unsigned, $signature] = $this->verifyEnvelope($encoded, ['kind' => 'state']);
         $snapshot = $this->inner->decodeState($unsigned);
 
-        if (($signature->claims['componentId'] ?? null) !== $snapshot->componentId) {
-            throw new \RuntimeException('Signed Milpa state component id claim mismatch.');
-        }
-
-        if (($signature->claims['componentName'] ?? null) !== $snapshot->componentName) {
-            throw new \RuntimeException('Signed Milpa state component name claim mismatch.');
-        }
+        $this->checkComponent($signature, $snapshot, 'state');
 
         return $snapshot;
     }
@@ -115,14 +109,7 @@ final readonly class SignedXhtmlStateTransferCodec implements StateTransferCodec
         [$unsigned, $signature] = $this->verifyEnvelope($encoded, ['kind' => 'interaction']);
         $request = $this->inner->decodeInteraction($unsigned);
 
-        if (($signature->claims['componentId'] ?? null) !== $request->componentId) {
-            throw new \RuntimeException('Signed Milpa interaction component id claim mismatch.');
-        }
-
-        if (($signature->claims['componentName'] ?? null) !== $request->componentName) {
-            throw new \RuntimeException('Signed Milpa interaction component name claim mismatch.');
-        }
-
+        $this->checkComponent($signature, $request, 'interaction');
         if (($signature->claims['action'] ?? null) !== $request->action) {
             throw new \RuntimeException('Signed Milpa interaction action claim mismatch.');
         }
@@ -130,12 +117,22 @@ final readonly class SignedXhtmlStateTransferCodec implements StateTransferCodec
         return $request;
     }
 
+    private function checkComponent(StateSignature $signature, StateSnapshot|InteractionRequest $value, string $kind): void
+    {
+        if (($signature->claims['componentId'] ?? null) !== $value->componentId) {
+            throw new \RuntimeException("Signed Milpa {$kind} component id claim mismatch.");
+        }
+        if (($signature->claims['componentName'] ?? null) !== $value->componentName) {
+            throw new \RuntimeException("Signed Milpa {$kind} component name claim mismatch.");
+        }
+    }
+
     /**
      * @param array<string, mixed> $claims
      */
     private function signEnvelope(string $encoded, array $claims): string
     {
-        $node = $this->loadSingleElement($encoded);
+        $node = XhtmlEnvelope::parse($encoded);
         $signature = $this->signer->sign($this->canonicalEnvelope($node), $claims);
 
         $node->setAttribute('security', 'signed');
@@ -153,8 +150,9 @@ final readonly class SignedXhtmlStateTransferCodec implements StateTransferCodec
      */
     private function verifyEnvelope(string $encoded, array $requiredClaims): array
     {
-        $node = $this->loadSingleElement($encoded);
-        $signature = StateSignature::fromAttributes($this->signatureAttributes($node));
+        $node = XhtmlEnvelope::parse($encoded);
+        $attributes = $this->attributes($node, signature: true);
+        $signature = StateSignature::fromAttributes($attributes);
 
         if (!$this->signer->verify($this->canonicalEnvelope($node), $signature, $requiredClaims)) {
             throw new \RuntimeException('Invalid Milpa XHTML state signature.');
@@ -164,22 +162,16 @@ final readonly class SignedXhtmlStateTransferCodec implements StateTransferCodec
             throw new ReplayedNonceException('Milpa XHTML state signature nonce has already been consumed.');
         }
 
-        $this->removeSignatureAttributes($node);
+        foreach (array_keys($attributes) as $name) {
+            $node->removeAttribute($name);
+        }
 
         return [$this->saveElement($node), $signature];
     }
 
     private function canonicalEnvelope(DOMElement $node): string
     {
-        $attributes = [];
-        foreach ($node->attributes as $attribute) {
-            $name = (string) $attribute->nodeName;
-            if ($this->isSignatureAttribute($name)) {
-                continue;
-            }
-
-            $attributes[$name] = (string) $attribute->nodeValue;
-        }
+        $attributes = $this->attributes($node, signature: false);
         ksort($attributes, \SORT_STRING);
 
         return \Milpa\Support\CanonicalJson::encode([
@@ -192,48 +184,17 @@ final readonly class SignedXhtmlStateTransferCodec implements StateTransferCodec
     /**
      * @return array<string, string>
      */
-    private function signatureAttributes(DOMElement $node): array
+    private function attributes(DOMElement $node, bool $signature): array
     {
         $attributes = [];
         foreach ($node->attributes as $attribute) {
             $name = (string) $attribute->nodeName;
-            if ($this->isSignatureAttribute($name)) {
+            if ($signature === ($name === 'security' || str_starts_with($name, 'sig-'))) {
                 $attributes[$name] = (string) $attribute->nodeValue;
             }
         }
 
         return $attributes;
-    }
-
-    private function removeSignatureAttributes(DOMElement $node): void
-    {
-        foreach (array_keys($this->signatureAttributes($node)) as $attribute) {
-            $node->removeAttribute($attribute);
-        }
-        $node->removeAttribute('security');
-    }
-
-    private function isSignatureAttribute(string $name): bool
-    {
-        return str_starts_with($name, 'sig-') || $name === 'security';
-    }
-
-    private function loadSingleElement(string $encoded): DOMElement
-    {
-        $document = new DOMDocument('1.0', 'UTF-8');
-        $previous = libxml_use_internal_errors(true);
-
-        try {
-            $ok = $document->loadXML('<?xml version="1.0" encoding="UTF-8"?>' . trim($encoded));
-            if (!$ok || $document->documentElement === null) {
-                throw new \RuntimeException('Invalid signed Milpa XHTML envelope.');
-            }
-
-            return $document->documentElement;
-        } finally {
-            libxml_clear_errors();
-            libxml_use_internal_errors($previous);
-        }
     }
 
     private function saveElement(DOMElement $node): string

@@ -14,6 +14,8 @@ declare(strict_types=1);
 
 namespace Milpa\Live\ValueObjects;
 
+use Milpa\Live\Security\Base64UrlJson;
+
 /**
  * The result of {@see \Milpa\Live\Contracts\Security\StateSignerInterface::sign()}
  * — a signature value plus the metadata needed to independently verify
@@ -60,7 +62,7 @@ final readonly class StateSignature
             'sig-issued-at' => $this->issuedAt,
             'sig-expires-at' => $this->expiresAt,
             'sig-nonce' => $this->nonce,
-            'sig-claims' => self::base64UrlEncode(json_encode($this->claims, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)),
+            'sig-claims' => Base64UrlJson::encode($this->claims),
         ];
     }
 
@@ -75,15 +77,7 @@ final readonly class StateSignature
      */
     public static function fromAttributes(array $attributes): self
     {
-        $claims = [];
         $encodedClaims = (string) ($attributes['sig-claims'] ?? '');
-        if ($encodedClaims !== '') {
-            $decoded = self::base64UrlDecode($encodedClaims);
-            $claims = json_decode($decoded, true, flags: JSON_THROW_ON_ERROR);
-            if (!is_array($claims)) {
-                $claims = [];
-            }
-        }
 
         return new self(
             algorithm: (string) ($attributes['sig-alg'] ?? ''),
@@ -91,23 +85,7 @@ final readonly class StateSignature
             issuedAt: (int) ($attributes['sig-issued-at'] ?? 0),
             expiresAt: (int) ($attributes['sig-expires-at'] ?? 0),
             nonce: (string) ($attributes['sig-nonce'] ?? ''),
-            claims: $claims,
+            claims: $encodedClaims === '' ? [] : (Base64UrlJson::decode($encodedClaims) ?? []),
         );
-    }
-
-    private static function base64UrlEncode(string $value): string
-    {
-        return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
-    }
-
-    private static function base64UrlDecode(string $value): string
-    {
-        $padded = str_pad(strtr($value, '-_', '+/'), strlen($value) % 4 === 0 ? strlen($value) : strlen($value) + 4 - strlen($value) % 4, '=');
-        $decoded = base64_decode($padded, true);
-        if ($decoded === false) {
-            throw new \RuntimeException('Invalid base64url signature claims.');
-        }
-
-        return $decoded;
     }
 }
