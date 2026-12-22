@@ -306,6 +306,8 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
      * @param array<string, mixed>  $data
      * @param array<string, mixed>  $meta
      * @param array<string, string> $baseRoot
+     *
+     * @throws \InvalidArgumentException When a tab's `children` value is present and is not a list, or when a typed child tree is invalid.
      */
     private function renderTabs(string $id, array $data, array $meta, array $baseRoot): string
     {
@@ -354,7 +356,6 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
                 continue;
             }
             $tabLabel = (string) ($tab['label'] ?? $tabId);
-            $tabContent = (string) ($tab['content'] ?? '');
             $tabBadge = (string) ($tab['badge'] ?? '');
             $disabled = (bool) ($tab['disabled'] ?? false);
             $selected = $tabId === $activeTab;
@@ -389,7 +390,7 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
                 'data-milpa-key' => 'panel-' . $tabId,
                 'hidden' => $selected ? null : 'hidden',
             ]);
-            $panels[] = '<div ' . $panelAttrs . '>' . Html::escape($tabContent) . '</div>';
+            $panels[] = '<div ' . $panelAttrs . '>' . TabChildrenRenderer::renderPanel($tab) . '</div>';
         }
 
         return '<div ' . $rootAttrs . '>'
