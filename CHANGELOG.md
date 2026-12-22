@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.35.0](https://github.com/getmilpa/live-web/compare/v0.34.4...v0.35.0) (2026-12-22)
+
+
+### Features
+
+* **live-web:** render typed children inside tabs panels ([#116](https://github.com/getmilpa/live-web/issues/116)) ([0d38b05](https://github.com/getmilpa/live-web/commit/0d38b05733f7c0cfb9a7927ebdc2506722fe180b))
+
 ## [0.34.4](https://github.com/getmilpa/live-web/compare/v0.34.3...v0.34.4) (2026-12-20)
 
 
