@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.37.0](https://github.com/getmilpa/live-web/compare/v0.36.0...v0.37.0) (2026-12-27)
+
+
+### Features
+
+* **web:** render without inline code for a strict Content-Security-Policy ([3350177](https://github.com/getmilpa/live-web/commit/3350177456782a88c3776c650a2dc9f3024f477e))
+* **web:** strict CSP phase 1 markup, asset URLs, and AlpineBinding hardening ([32c00f9](https://github.com/getmilpa/live-web/commit/32c00f90de2c2d11273693ef0509bd3e804559af))
+
+
+### Bug Fixes
+
+* **web:** refuse an event name that could write another attribute ([a8b149b](https://github.com/getmilpa/live-web/commit/a8b149b42f7b8e423c620f3b21604f264e20d4dd))
+
 ## [0.36.0](https://github.com/getmilpa/live-web/compare/v0.35.0...v0.36.0) (2026-12-27)
 
 
