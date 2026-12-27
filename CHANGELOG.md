@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.38.0](https://github.com/getmilpa/live-web/compare/v0.37.0...v0.38.0) (2026-12-27)
+
+
+### Features
+
+* **web:** switch bundled Alpine runtime to @alpinejs/csp for strict CSP ([b40dfb1](https://github.com/getmilpa/live-web/commit/b40dfb16e60fcdd4827dca70b8b743e0f42aa087))
+* **web:** switch bundled Alpine runtime to @alpinejs/csp for strict CSP ([b271636](https://github.com/getmilpa/live-web/commit/b2716367e211b080c400efa3d9933466ba8c6606))
+
 ## [0.37.0](https://github.com/getmilpa/live-web/compare/v0.36.0...v0.37.0) (2026-12-27)
 
 
