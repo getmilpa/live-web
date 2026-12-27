@@ -167,12 +167,12 @@ not yet). When the guard implements `CsrfTokenLifetimeInterface`
 TTL left comes back refreshed as `csrfToken` in the OK response, and the remote runtime stores it into
 the boot for the next action.
 
-**Strict Content-Security-Policy.** Every shipped renderer and both runtimes work under `default-src 'self'` with
-no `'unsafe-inline'` (greenhouse `decisions/0675`). Markup names a registered factory and its methods;
-configuration, actions and payloads are JSON in attributes, which `Milpa\Live\Support\AlpineBinding` writes.
-`Milpa\Live\Support\StrictCspMarkup` names whatever a page still has that the policy would block. The vendored
-Alpine is still the standard build, which needs `'unsafe-eval'`; a later release replaces it with the CSP build,
-and markup of your own has to be ready by then: see **[docs/CSP-MIGRATION.md](docs/CSP-MIGRATION.md)**.
+**Strict Content-Security-Policy.** Every shipped renderer, both runtimes and the vendored Alpine (its CSP
+build) work under `default-src 'self'` with no `'unsafe-inline'` and no `'unsafe-eval'` (greenhouse
+`decisions/0675`). Markup names a registered factory and its methods; configuration, actions and payloads are
+JSON in attributes, which `Milpa\Live\Support\AlpineBinding` writes. `Milpa\Live\Support\StrictCspMarkup`
+names whatever a page still has that the policy would block. Markup written for the standard build of Alpine has
+to change when you update: see **[docs/CSP-MIGRATION.md](docs/CSP-MIGRATION.md)**.
 
 **Shipped component styles.** `Milpa\Live\Support\ComponentStyles` resolves the CSS required by the
 HTML renderers without installing npm packages or a panel. Serve `ComponentStyles::path()` at
@@ -297,7 +297,7 @@ The client contract is measured by execution: `npm test` (or
 `node --test 'tests/js/**/*.test.mjs'`, Node ≥ 22, nothing to install) loads the shipped files into a
 stub page and asserts the guards (both runtimes), the Alpine-first path, the queue order, the
 no-override error, the replace path, the CSRF refresh and every name the renderers bind.
-`tests/browser` runs the same files in Chromium with inline code blocked (it needs Playwright).
+`tests/browser` runs the same files in Chromium under the strict header (it needs Playwright).
 
 ### Tabs and disclosures
 

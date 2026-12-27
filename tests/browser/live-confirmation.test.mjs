@@ -1,9 +1,8 @@
 
 /**
  * Run with Playwright and Chromium available: node --test tests/browser/live-confirmation.test.mjs
- * Real deferred runtimes, Alpine, native forms and editing, with inline code blocked by the policy of
- * greenhouse decisions/0675: a violation prints an error, and any console line fails the test it is in. The
- * vendored Alpine is the standard build, so the policy still lets it evaluate.
+ * Real deferred runtimes, Alpine, native forms and editing, under the strict policy the framework turns on
+ * (greenhouse decisions/0675): a violation prints an error, and any console line fails the test it is in.
  * Only the signed wire is simulated.
  *
  * (c) Rodrigo Vicente - TeamX Agency — https://teamx.agency · Apache-2.0
@@ -14,7 +13,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const POLICY = "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self'; object-src 'none'; base-uri 'self'";
+const STRICT = "default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'self'";
 let browser;
 before(async () => {
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN });
@@ -51,7 +50,7 @@ async function open(t, tag = 'input') {
       return route.fulfill({ path: fileURLToPath(new URL('../../resources/' + file, import.meta.url)) });
     }
     if (file !== '') return route.fulfill({ status: 204 });
-    return route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': POLICY }, body: `<!doctype html>
+    return route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': STRICT }, body: `<!doctype html>
       <script id="milpa-live-boot" type="application/json">{"endpoint":"/live"}</script>
       ${scripts.map(file => `<script defer src="/${file}"></script>`).join('')}
       ${board(tag)}<script data-milpa-state="list" type="application/milpa+xhtml">initial</script>` });
