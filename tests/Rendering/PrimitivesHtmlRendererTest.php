@@ -132,7 +132,7 @@ final class PrimitivesHtmlRendererTest extends TestCase
         ))->output;
         self::assertStringContainsString('aria-valuemax="100"', $output);
         self::assertStringContainsString('aria-valuenow="0"', $output);
-        self::assertStringContainsString('width:0%', $output);
+        self::assertStringContainsString('<svg class="mui-progress__bar" width="0%" aria-hidden="true"></svg>', $output);
     }
 
     public function testRendersProgressTabsAndDisclosureWithAriaAndLiveWireHooks(): void
@@ -150,7 +150,7 @@ final class PrimitivesHtmlRendererTest extends TestCase
         self::assertStringContainsString('aria-labelledby="prg-1-label"', $progress->output);
         self::assertStringContainsString('aria-valuenow="75"', $progress->output);
         self::assertStringContainsString('mui-progress--success mui-progress--lg', $progress->output);
-        self::assertStringContainsString('width:75%', $progress->output);
+        self::assertStringContainsString('<svg class="mui-progress__bar" width="75%" aria-hidden="true"></svg>', $progress->output);
 
         $indeterminate = $renderer->render(new ProgressComponent(), new RenderRequest(
             new ComponentContext('prg-2'),
@@ -180,10 +180,12 @@ final class PrimitivesHtmlRendererTest extends TestCase
         self::assertStringContainsString('aria-orientation="vertical"', $tabs->output);
         self::assertStringContainsString('aria-busy="true"', $tabs->output);
         self::assertStringContainsString('id="tab-1-tab-prs"', $tabs->output);
+        self::assertStringContainsString('data-milpa-action="select" data-milpa-payload="{&quot;tab&quot;:&quot;prs&quot;}" @click="dispatchAction"', $tabs->output);
+        self::assertSame(2, substr_count($tabs->output, '@click='), 'a disabled tab dispatches nothing');
         self::assertStringContainsString('aria-selected="true"', $tabs->output);
         self::assertStringContainsString('tabindex="0"', $tabs->output);
         self::assertStringContainsString('180 kg squat', $tabs->output);
-        self::assertStringContainsString('milpaComponent(', $tabs->output);
+        self::assertStringContainsString('x-data="milpaComponent"', $tabs->output);
 
         $disclosure = $renderer->render(new DisclosureComponent(), new RenderRequest(
             new ComponentContext('dsc-1'),
@@ -199,7 +201,7 @@ final class PrimitivesHtmlRendererTest extends TestCase
         self::assertStringContainsString('data-milpa-controlled="true"', $disclosure->output);
         self::assertStringContainsString('open="open"', $disclosure->output);
         self::assertStringContainsString('Training notes', $disclosure->output);
-        self::assertStringContainsString("act('toggle', { open: !\$el.closest('details').open })", $disclosure->output);
+        self::assertStringContainsString('@click.prevent="toggleDisclosure"', $disclosure->output);
     }
 
     public function testTabsKeepOneEnabledTabStopAndExposePendingStateWithoutDisablingFocus(): void
@@ -213,9 +215,9 @@ final class PrimitivesHtmlRendererTest extends TestCase
             ]],
         ))->output;
 
-        self::assertStringContainsString('@keydown="moveTabFocus($event)"', $tabs);
-        self::assertStringContainsString('@focusin="syncTabStop($event)"', $tabs);
-        self::assertStringContainsString('@focusout="syncTabStop($event)"', $tabs);
+        self::assertStringContainsString('@keydown="moveTabFocus"', $tabs);
+        self::assertStringContainsString('@focusin="syncTabStop"', $tabs);
+        self::assertStringContainsString('@focusout="syncTabStop"', $tabs);
         self::assertStringContainsString(':aria-busy=', $tabs);
         self::assertSame(2, substr_count($tabs, ':aria-disabled='));
         self::assertStringNotContainsString(':disabled=', $tabs);

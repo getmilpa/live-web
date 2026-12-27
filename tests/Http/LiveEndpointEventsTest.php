@@ -116,7 +116,7 @@ final class LiveEndpointEventsTest extends TestCase
 
         self::assertSame(200, $response->status, 'a live.request short-circuit must still produce a normal 200 response');
         self::assertSame('live-intercepted', $response->body['data']['items'][0]['value']);
-        self::assertStringContainsString('milpaAutocomplete(', (string) $response->body['html'], 'LiveEndpoint must still re-render fresh HTML from the intercepted state');
+        self::assertStringContainsString('x-data="milpaAutocomplete" data-milpa-config="{&quot;componentId&quot;:', (string) $response->body['html'], 'LiveEndpoint must still re-render fresh HTML from the intercepted state');
 
         $requestEvents = $dispatcher->named('live.request');
         self::assertCount(1, $requestEvents);

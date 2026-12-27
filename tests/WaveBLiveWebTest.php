@@ -122,9 +122,9 @@ final class WaveBLiveWebTest extends TestCase
             props: ['machine' => ['initial' => 'draft', 'transitions' => ['draft' => ['publish' => ['to' => 'live']], 'live' => []]]],
         ));
         self::assertStringContainsString('data-milpa-component="state-machine"', $sm->output);
-        self::assertStringContainsString('x-data="milpaComponent(', $sm->output);
+        self::assertStringContainsString('x-data="milpaComponent"', $sm->output);
         self::assertStringContainsString('data-milpa-action="publish"', $sm->output);
-        self::assertStringContainsString('@click="act(\'fire\', { event: $el.dataset.milpaAction })"', $sm->output);
+        self::assertStringContainsString('@click="fireTransition"', $sm->output);
     }
 
     public function testRemoteCheckboxEmitsMilpaCheckboxRemoteFactory(): void
@@ -138,7 +138,7 @@ final class WaveBLiveWebTest extends TestCase
             props: ['name' => 'accept', 'label' => 'Accept', 'remote' => true],
         ));
 
-        self::assertStringContainsString('milpaCheckboxRemote(', $rendered->output);
+        self::assertStringContainsString('x-data="milpaCheckboxRemote"', $rendered->output);
     }
 
     public function testLiveEndpointFailsClosedWithoutInvokerAndDelegatesActionInvokesWhenWired(): void

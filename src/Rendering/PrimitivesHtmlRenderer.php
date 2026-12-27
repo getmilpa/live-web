@@ -20,6 +20,7 @@ use Milpa\Live\Contracts\Component\ComponentDefinitionInterface;
 use Milpa\Live\Contracts\Rendering\ComponentRendererInterface;
 use Milpa\Live\Contracts\Transport\StateTransferCodecInterface;
 use Milpa\Live\Events\LiveEventEmitter;
+use Milpa\Live\Support\AlpineBinding;
 use Milpa\Live\Support\Html;
 use Milpa\Live\ValueObjects\RenderRequest;
 use Milpa\Live\ValueObjects\RenderResult;
@@ -269,8 +270,7 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
         $rootAttrs = Html::attrs(array_merge($baseRoot, [
             'class' => 'mui-progress-group',
             'data-milpa-component-id' => $id,
-            'x-data' => $this->componentWireData($id),
-        ]));
+        ], AlpineBinding::scope('milpaComponent')));
 
         $labelId = $id . '-label';
         $header = '';
@@ -294,7 +294,7 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
 
         $barHtml = $indeterminate
             ? '<span class="mui-progress__bar"></span>'
-            : '<span class="mui-progress__bar" style="width:' . $pct . '%"></span>';
+            : self::progressBar($pct);
 
         return '<div ' . $rootAttrs . '>'
             . $header
@@ -322,8 +322,7 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
             'class' => 'mui-stack mui-stack--sm',
             'data-milpa-component-id' => $id,
             'data-active-tab' => $activeTab,
-            'x-data' => $this->componentWireData($id),
-        ]));
+        ], AlpineBinding::scope('milpaComponent')));
 
         $listClasses = ['mui-tabs'];
         if ($variant === 'pill') {
@@ -338,10 +337,10 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
             'role' => 'tablist',
             'aria-orientation' => $orientation === 'vertical' ? 'vertical' : null,
             'aria-busy' => $busy ? 'true' : null,
-            ':aria-busy' => $busy ? null : "busy ? 'true' : 'false'",
-            '@keydown' => 'moveTabFocus($event)',
-            '@focusin' => 'syncTabStop($event)',
-            '@focusout' => 'syncTabStop($event)',
+            ':aria-busy' => $busy ? null : 'ariaBusy',
+            '@keydown' => 'moveTabFocus',
+            '@focusin' => 'syncTabStop',
+            '@focusout' => 'syncTabStop',
         ]);
 
         $buttons = [];
@@ -374,8 +373,8 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
                 'disabled' => $disabled ? 'disabled' : null,
                 'data-milpa-key' => 'tab-' . $tabId,
                 'data-milpa-tab' => $tabId,
-                '@click' => $disabled ? null : "act('select', { tab: \$el.dataset.milpaTab })",
-                ':aria-disabled' => $disabled ? null : "busy ? 'true' : 'false'",
+                ...($disabled ? [] : AlpineBinding::action('select', ['tab' => $tabId])),
+                ':aria-disabled' => $disabled ? null : 'ariaBusy',
             ]);
 
             $badgeHtml = $tabBadge !== '' ? ' <span class="mui-badge">' . Html::escape($tabBadge) . '</span>' : '';
@@ -426,14 +425,12 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
             'data-milpa-component-id' => $id,
             'data-milpa-controlled' => 'true',
             'open' => $open ? 'open' : null,
-            'x-data' => $this->componentWireData($id),
-        ]));
+        ], AlpineBinding::scope('milpaComponent')));
 
         $metaHtml = $summary !== ''
             ? '<span class="mui-disclosure__meta"><span class="mui-badge">' . Html::escape($summary) . '</span></span>'
             : '';
-        // A named sibling may have closed this element since its state was signed.
-        $summaryHtml = '<summary class="mui-disclosure__trigger" @click.prevent="act(\'toggle\', { open: !$el.closest(\'details\').open })">'
+        $summaryHtml = '<summary class="mui-disclosure__trigger" @click.prevent="toggleDisclosure">'
             . Html::escape($title)
             . $metaHtml
             . '<span class="mui-disclosure__chevron" aria-hidden="true"></span>'
@@ -451,12 +448,17 @@ final readonly class PrimitivesHtmlRenderer implements ComponentRendererInterfac
             . '</details>';
     }
 
-    private function componentWireData(string $componentId): string
+    /**
+     * The filled part of a progress track.
+     *
+     * An `<svg>` because its `width` is a presentation attribute: a percentage known only at render time
+     * reaches the page with no inline style, which a strict `style-src` blocks, and with no script.
+     *
+     * @internal shared with {@see TabChildrenRenderer}
+     */
+    public static function progressBar(int $percent): string
     {
-        return 'milpaComponent(' . json_encode(
-            ['componentId' => $componentId],
-            JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
-        ) . ')';
+        return '<svg class="mui-progress__bar" width="' . $percent . '%" aria-hidden="true"></svg>';
     }
 
     private function envelopeScript(string $componentId, string $envelope): string

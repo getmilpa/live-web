@@ -18,6 +18,7 @@ const REMOTE = path.join(resources, 'milpa-live-remote.js');
 
 function scene() {
   const appended = [];
+  const failing = new Set();
   const destroyed = [];
   const listeners = {};
   const boot = { textContent: JSON.stringify({ endpoint: '/live', sessionId: 's', csrfToken: 'c' }) };
@@ -58,7 +59,7 @@ function scene() {
   function append(node) {
     appended.push(node);
     if (node.tagName === 'SCRIPT' && node.attributes.src && typeof node.onload === 'function') {
-      queueMicrotask(node.onload);
+      setTimeout(() => { node.loaded = !failing.delete(node.attributes.src); (node.loaded ? node.onload : node.onerror)(); });
     }
     return node;
   }
@@ -121,7 +122,7 @@ function scene() {
   (listeners['alpine:init'] || []).forEach((fn) => fn());
   const factory = registrations.find(([name]) => name === 'milpaComponent')[1];
 
-  return { sandbox, document, appended, destroyed, factory, first, currentRoot: () => currentRoot };
+  return { sandbox, document, appended, failing, destroyed, factory, first, currentRoot: () => currentRoot };
 }
 
 const response = () => ({
@@ -163,6 +164,66 @@ test('a dynamic child installs each declared asset once across successive render
   assert.equal(componentScripts.length, 1);
   assert.match(componentStyles[0].textContent, /todo-item/);
   assert.equal(JSON.parse(s.document.getElementById('milpa-messages').textContent)['todo-item.delete'], 'Delete');
+});
+
+test('a component served by URL is installed by URL: nothing inline, once, and before its markup', async () => {
+  const s = scene();
+  const served = response();
+  served.data.assets.components['todo-item@1'] = {
+    styles: '', scripts: [], messages: { 'todo-item.delete': 'Delete' },
+    urls: { styles: ['/live/components/todo-item.aa.css'], scripts: ['/live/components/todo-item.bb.js'] },
+  };
+  s.sandbox.window.MilpaLive.transport = () => served;
+  const component = s.factory({ componentId: 'todo' });
+  component.$root = s.first.root;
+  const insert = s.first.root.insertAdjacentHTML;
+  let presentAtInsert;
+  s.first.root.insertAdjacentHTML = function () {
+    presentAtInsert = s.appended.map((node) => node.tagName === 'LINK' || node.loaded === true);
+    return insert.call(this);
+  };
+
+  await component.act('add', { title: 'One' });
+  component.$root = s.currentRoot();
+  await component.act('refresh', {});
+
+  const urls = s.appended.map((node) => node.attributes.href || node.attributes.src);
+  assert.deepEqual(urls, ['/todo/item.css', '/todo/item.js', '/live/components/todo-item.aa.css', '/live/components/todo-item.bb.js']);
+  assert.deepEqual(presentAtInsert, [true, true, true, true], 'every script had run before the markup that needs it');
+  assert.equal(JSON.parse(s.document.getElementById('milpa-messages').textContent)['todo-item.delete'], 'Delete');
+});
+
+test('a component script that failed to load is asked for again by the next response', async () => {
+  const s = scene();
+  const served = response();
+  served.data.assets = { client: {}, components: { 'todo-item@1': { styles: '', scripts: [], messages: {}, urls: { styles: ['/c/item.css'], scripts: ['/c/item.js'] } } } };
+  s.sandbox.window.MilpaLive.transport = () => served;
+  s.failing.add('/c/item.js');
+  const component = s.factory({ componentId: 'todo' });
+  component.$root = s.first.root;
+
+  await component.act('add', { title: 'One' });
+  assert.match(String(component.error), /item\.js/, 'the failure is said');
+  await component.act('add', { title: 'One' });
+
+  assert.deepEqual(s.appended.map((node) => node.attributes.href || node.attributes.src), ['/c/item.css', '/c/item.js', '/c/item.js']);
+});
+
+test('style bytes are adopted as a stylesheet object where the browser has them, which a strict policy allows', async () => {
+  const s = scene();
+  const existing = { existing: true };
+  s.document.adoptedStyleSheets = [existing];
+  s.sandbox.CSSStyleSheet = class { replaceSync(css) { this.css = css; } };
+  s.sandbox.window.MilpaLive.transport = () => response();
+  const component = s.factory({ componentId: 'todo' });
+  component.$root = s.first.root;
+
+  await component.act('add', { title: 'One' });
+
+  assert.equal(s.appended.filter((node) => node.tagName === 'STYLE').length, 0);
+  assert.equal(s.document.adoptedStyleSheets.length, 2);
+  assert.equal(s.document.adoptedStyleSheets[0], existing, 'the page keeps the sheets it had');
+  assert.match(s.document.adoptedStyleSheets[1].css, /todo-item/);
 });
 
 test('component replacement destroys the old Alpine tree and restores the active field and selection', async () => {

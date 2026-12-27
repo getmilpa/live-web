@@ -3,7 +3,8 @@
  *
  * The LOCAL runtime (ADR#9). It activates capabilities the server ALREADY declared in the HTML: it
  * registers, as Alpine factories, the components whose markup names them —
- * `milpaField`, `milpaCheckbox`, `milpaDataTable` — and reveals JS-only controls once Alpine is alive.
+ * `milpaField`, `milpaCheckbox`, `milpaDataTable`, `milpaShellNav` — and reveals JS-only controls once
+ * Alpine is alive.
  *
  * Client Runtime Entry Contract (the frozen boundary is THE NETWORK): the local runtime NEVER makes
  * network requests, opens realtime channels, signs with HMAC, handles authentication, dispatches
@@ -13,8 +14,7 @@
  * that is UX memory, never truth. The native `<form method=post>` stays the authority.
  *
  * One owner (greenhouse decisions/0145): this runtime is the single home of the local Alpine
- * factories the milpa/live-web renderers emit as `x-data="milpaField(…)"` / `milpaCheckbox(…)` /
- * `milpaDataTable(…)`. It absorbed the richer factory set the components-lab had grown
+ * factories the milpa/live-web renderers name in `x-data`. It absorbed the richer factory set the components-lab had grown
  * (lab/milpa-components/public/milpa-live.js) so a page never ships its own copy. `milpaAutocomplete`
  * is inherently a server-search component (it fetches) and therefore belongs to the REMOTE runtime,
  * not here.
@@ -23,7 +23,7 @@
  * behaviour, their CSS — and the host's single runtime reconciles it. This file is that runtime's registry:
  *   - `MilpaLive.register(name, factory)` binds an Alpine data factory. Before Alpine starts it is QUEUED and
  *     flushed inside this runtime's own `alpine:init` listener, AFTER the built-in factories (`milpaField`,
- *     `milpaCheckbox`, `milpaDataTable`); after Alpine has started it is handed to `Alpine.data` at once.
+ *     `milpaCheckbox`, `milpaDataTable`, `milpaShellNav`); after Alpine has started it is handed to `Alpine.data` at once.
  *     Registering a name that is already registered THROWS — a plugin never overrides another, and never a
  *     built-in. The one exception is `register(name, factory, { replace: true })`, reserved for runtime
  *     modules (milpa-live-remote.js replaces `milpaDataTable` with its over-the-wire variant).
@@ -37,6 +37,15 @@
  * Order, in full: styles → boot → milpa-live.js (built-ins bound) → milpa-live-remote.js (registers through
  * register()) → plugin modules (register()) → alpine.min.js (starts: store, computed, built-ins, then the
  * queue in registration order).
+ *
+ * Strict CSP (greenhouse decisions/0675): under `script-src 'self'` only Alpine's CSP build runs, and it never
+ * evaluates a string as code. It reads an expression as a property path — `open`, `item.label` — and calls
+ * what it finds; arguments, operators and literals are not interpretable. Markup therefore NAMES what it
+ * binds, which works with either build, and says the rest on the element:
+ *   - `x-data="milpaField" data-milpa-config='{"componentId":"title"}'` — a factory named without arguments
+ *     receives that JSON as its first argument. register() does it for every factory, a plugin's included.
+ *   - `@click="sortColumn" data-milpa-column="total"` — an argument is an attribute the method reads.
+ * See docs/CSP-MIGRATION.md.
  *
  * No-build (ADR#10): hand-written, readable, served as-is. Alpine is vendored separately
  * (vendor/alpine.min.js) and loaded AFTER this file; both `defer`, so they run in document order.
@@ -62,6 +71,23 @@
   var started = false;
   function ownsKey(object, key) { return Object.prototype.hasOwnProperty.call(object, key); }
 
+  // The JSON an element declares in `name`, or undefined when it declares none. One that cannot be read is
+  // said by name: mounting it as if it were empty would hide the defect behind a component that looks alive.
+  function declaredJson(el, name, reader) {
+    var raw = el && typeof el.getAttribute === 'function' ? el.getAttribute(name) : null;
+    if (raw === null || raw === '') { return undefined; }
+    try { return JSON.parse(raw); } catch (e) { throw new Error('[milpa-live] ' + reader + ' cannot read ' + name + ': ' + e.message); }
+  }
+
+  // What Alpine is handed: the registered factory, given the element's declared configuration when the markup
+  // named it without arguments. With nothing declared the factory is called bare, so its own defaults stand.
+  function configured(name, factory) {
+    return function () {
+      var config = arguments.length === 0 ? declaredJson(this && this.$el, 'data-milpa-config', name) : undefined;
+      return config === undefined ? factory.apply(this, arguments) : factory.call(this, config);
+    };
+  }
+
   root.register = function (name, factory, options) {
     if (typeof name !== 'string' || name === '') { throw new Error('[milpa-live] register() needs a factory name'); }
     if (typeof factory !== 'function') { throw new Error('[milpa-live] register("' + name + '") needs a factory function'); }
@@ -71,7 +97,7 @@
     }
     if (!ownsKey(factories, name) && !started) { queue.push(name); } // the queue only exists until alpine:init flushes it
     factories[name] = factory;
-    if (started) { window.Alpine.data(name, factory); }
+    if (started) { window.Alpine.data(name, configured(name, factory)); }
   };
   root.registered = function (name) { return ownsKey(factories, name); };
 
@@ -133,7 +159,8 @@
   // Shared reactive signals (greenhouse decisions/0189): one named value, projected to every element that
   // reads it. A component (or the backend, via a `state` effect) sets a signal and everything bound to it
   // updates — one truth, many projections. Backed by an Alpine store (reactive); seeded from
-  // `#milpa-live-signals`. Read anywhere with `x-text="$store.milpa['<key>']"`; set with
+  // `#milpa-live-signals`. Read anywhere with `x-text="$store.milpa.<key>"` — a key that is not a plain
+  // name (`desktop.tab`) is read by a registered factory's method instead, not by an expression; set with
   // `MilpaLive.signal('<key>', value)`; read with `MilpaLive.signal('<key>')`.
   function readJson(id, fallback) {
     try { var el = document.getElementById(id); return el ? (JSON.parse(el.textContent || 'null') || fallback) : fallback; } catch (e) { return fallback; }
@@ -166,6 +193,58 @@
     window.Alpine.effect(function () { var store = window.Alpine.store('milpa'); if (store) { store[key] = fn(store); } });
   };
 
+  // What markup binds by NAME (greenhouse decisions/0675). An operator becomes a method that answers, and an
+  // argument becomes an attribute of the element. The remote runtime binds the same names to its own factories.
+  function declared(component, attribute) {
+    var el = component.$el;
+    var value = el && typeof el.getAttribute === 'function' ? el.getAttribute(attribute) : null;
+    if (value === null || value === '') { throw new Error('[milpa-live] this element needs ' + attribute); }
+    return value;
+  }
+  // The row a control acts on is the row that contains it, so a row is named once.
+  function declaredRow(component) {
+    var row = component.$el.closest('[data-milpa-row]');
+    if (!row) { throw new Error('[milpa-live] this element needs data-milpa-row, on itself or on its row'); }
+    return row.getAttribute('data-milpa-row');
+  }
+  // A method bound by name receives the event where it used to receive nothing.
+  function given(value) { return value && typeof value.preventDefault === 'function' ? undefined : value; }
+
+  // `x-model` writes through a getter/setter pair without evaluating an assignment.
+  function model(key) {
+    return function () {
+      var self = this;
+      return { get: function () { return self[key]; }, set: function (value) { self[key] = value; } };
+    };
+  }
+  var errorBindings = {
+    hasNoError() { return !this.error; },
+    ariaInvalid() { return this.error ? 'true' : 'false'; },
+  };
+  root.bindings = {
+    declared: declared,
+    declaredJson: declaredJson,
+    given: given,
+    model: model,
+    error: errorBindings,
+    field: Object.assign({
+      valueModel: model('value'),
+      changeFromEvent(event) { return this.change(event.target.value); },
+    }, errorBindings),
+    checkbox: Object.assign({
+      checkedModel: model('checked'),
+      changeFromEvent(event) { return this.change(event.target.checked); },
+    }, errorBindings),
+    table: {
+      columnSort() { return this.sortState(declared(this, 'data-milpa-column')); },
+      columnMark() { return this.sortMark(declared(this, 'data-milpa-column')); },
+      sortColumn() { return this.sort(declared(this, 'data-milpa-column')); },
+      rowSelected() { return this.isSelected(declaredRow(this)); },
+      ariaSelected() { return this.isSelected(declaredRow(this)) ? 'true' : 'false'; },
+      toggleSelectedRow() { return this.toggleRow(declaredRow(this)); },
+    },
+  };
+
   window.MilpaLive = root;
 
   // milpaField: input / textarea / select. Local state + UX, remembered locally, zero network.
@@ -176,7 +255,7 @@
     var initial = opts.initialState || {};
     var hasOwn = function (object, key) { return Object.prototype.hasOwnProperty.call(object || {}, key); };
 
-    return {
+    return Object.assign({
       value: hasOwn(initial, 'value') ? initial.value : (opts.value || ''),
       dirty: Boolean(initial.dirty),
       touched: Boolean(initial.touched),
@@ -200,11 +279,11 @@
       async change(value) { this.value = value; this.dirty = true; this.error = null; await this.persist(); },
       async blur() { this.touched = true; await this.persist(); },
       async reset(value) {
-        this.value = value === undefined ? (opts.value || '') : value;
+        this.value = given(value) === undefined ? (opts.value || '') : value;
         this.dirty = false; this.touched = false; this.error = null;
         if (persistKey) { await storage.remove(persistKey); }
       },
-    };
+    }, root.bindings.field);
   }
 
   // milpaCheckbox: same shape with `checked` instead of `value`.
@@ -215,7 +294,7 @@
     var initial = opts.initialState || {};
     var hasOwn = function (object, key) { return Object.prototype.hasOwnProperty.call(object || {}, key); };
 
-    return {
+    return Object.assign({
       checked: hasOwn(initial, 'checked') ? Boolean(initial.checked) : Boolean(opts.value),
       dirty: Boolean(initial.dirty),
       touched: Boolean(initial.touched),
@@ -239,11 +318,11 @@
       async change(checked) { this.checked = Boolean(checked); this.dirty = true; this.error = null; await this.persist(); },
       async blur() { this.touched = true; await this.persist(); },
       async reset(checked) {
-        this.checked = checked === undefined ? Boolean(opts.value) : Boolean(checked);
+        this.checked = Boolean(given(checked) === undefined ? opts.value : checked);
         this.dirty = false; this.touched = false; this.error = null;
         if (persistKey) { await storage.remove(persistKey); }
       },
-    };
+    }, root.bindings.checkbox);
   }
 
   // milpaDataTable: selection, sort and paging kept LOCALLY (remembered in storage, no network).
@@ -257,7 +336,7 @@
     var initial = opts.initialState || {};
     var normalizeRows = function (rows) { return Array.isArray(rows) ? rows.map(function (row) { return String(row); }) : []; };
 
-    return {
+    return Object.assign({
       selectedRows: normalizeRows(initial.selectedRows),
       sortBy: initial.sortBy || '',
       sortDirection: initial.sortDirection || 'asc',
@@ -308,6 +387,16 @@
         if (this.sortBy !== String(key)) { return 'none'; }
         return this.sortDirection === 'desc' ? 'descending' : 'ascending';
       },
+    }, root.bindings.table);
+  }
+
+  // milpaShellNav: the dashboard shell's navigation, open or closed. The topbar inside it holds the button.
+  function milpaShellNav() {
+    return {
+      navOpen: false,
+      toggleNav() { this.navOpen = !this.navOpen; },
+      navClass() { return this.navOpen ? 'mui-shell--nav-open' : ''; },
+      navExpanded() { return this.navOpen ? 'true' : 'false'; },
     };
   }
 
@@ -316,11 +405,12 @@
   root.register('milpaField', milpaField);
   root.register('milpaCheckbox', milpaCheckbox);
   root.register('milpaDataTable', milpaDataTable);
+  root.register('milpaShellNav', milpaShellNav);
 
   // Hand the factories to Alpine when it boots (this file loads before alpine.min.js): store, computed
   // signals, then every registered factory in registration order — built-ins first, plugins after.
   function onAlpineInit() {
-    // The shared signals store — reactive, seeded from the page. Every `$store.milpa['<key>']` binding
+    // The shared signals store — reactive, seeded from the page. Every `$store.milpa.<key>` binding
     // tracks it, so setting one signal projects to all of them.
     if (!window.Alpine.store('milpa')) { window.Alpine.store('milpa', signalSeed); }
     // Declarative derived signals: each `key` recomputes its template (`{dep}` → the dep's value) reactively.
@@ -330,7 +420,7 @@
         return template.replace(/\{([^}]+)\}/g, function (_, k) { var v = store[k.trim()]; return v == null ? '' : v; });
       });
     });
-    queue.forEach(function (name) { window.Alpine.data(name, factories[name]); });
+    queue.forEach(function (name) { window.Alpine.data(name, configured(name, factories[name])); });
     queue = [];
     started = true;
   }

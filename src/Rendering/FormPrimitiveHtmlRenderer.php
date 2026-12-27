@@ -21,6 +21,7 @@ use Milpa\Live\Contracts\Rendering\ComponentRendererInterface;
 use Milpa\Live\Contracts\Rendering\TemplateRendererInterface;
 use Milpa\Live\Contracts\Transport\StateTransferCodecInterface;
 use Milpa\Live\Events\LiveEventEmitter;
+use Milpa\Live\Support\AlpineBinding;
 use Milpa\Live\Support\Html;
 use Milpa\Live\ValueObjects\RenderRequest;
 use Milpa\Live\ValueObjects\RenderResult;
@@ -107,18 +108,13 @@ final readonly class FormPrimitiveHtmlRenderer implements ComponentRendererInter
                 // whatever cross-component effects the handler declared) — it binds the remote Alpine factory.
                 $remote = $this->bool($request->props['remote'] ?? $state->meta['remote'] ?? false);
                 $factory = $contract->name === 'checkbox'
-                    ? ($remote ? 'milpaCheckboxRemote(' : 'milpaCheckbox(')
-                    : ($remote ? 'milpaFieldRemote(' : 'milpaField(');
+                    ? ($remote ? 'milpaCheckboxRemote' : 'milpaCheckbox')
+                    : ($remote ? 'milpaFieldRemote' : 'milpaField');
 
                 $rootAttributes = array_merge(
                     $this->client->rootAttributes($contract, $state),
-                    [
-                        'class' => 'mui-field mui-field--' . $contract->name,
-                        'x-data' => $factory
-                            . json_encode($options, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
-                        . ')',
-                        'x-init' => 'init()',
-                    ],
+                    ['class' => 'mui-field mui-field--' . $contract->name],
+                    AlpineBinding::scope($factory, $options),
                 );
                 if ($contract->name === 'checkbox') {
                     $rootAttributes['class'] .= ' mui-field--row';
@@ -194,10 +190,7 @@ final readonly class FormPrimitiveHtmlRenderer implements ComponentRendererInter
             'required' => $required,
             'disabled' => $disabled,
             'aria-describedby' => $describedBy,
-            'x-model' => 'value',
-            '@input' => 'change($event.target.value)',
-            '@blur' => 'blur()',
-            ':aria-invalid' => "error ? 'true' : 'false'",
+            ...self::bindings('valueModel', 'input'),
         ]);
     }
 
@@ -223,10 +216,7 @@ final readonly class FormPrimitiveHtmlRenderer implements ComponentRendererInter
             'required' => $required,
             'disabled' => $disabled,
             'aria-describedby' => $describedBy,
-            'x-model' => 'value',
-            '@input' => 'change($event.target.value)',
-            '@blur' => 'blur()',
-            ':aria-invalid' => "error ? 'true' : 'false'",
+            ...self::bindings('valueModel', 'input'),
         ]);
     }
 
@@ -250,10 +240,7 @@ final readonly class FormPrimitiveHtmlRenderer implements ComponentRendererInter
             'required' => $required,
             'disabled' => $disabled,
             'aria-describedby' => $describedBy,
-            'x-model' => 'value',
-            '@change' => 'change($event.target.value)',
-            '@blur' => 'blur()',
-            ':aria-invalid' => "error ? 'true' : 'false'",
+            ...self::bindings('valueModel', 'change'),
         ]);
     }
 
@@ -305,11 +292,23 @@ final readonly class FormPrimitiveHtmlRenderer implements ComponentRendererInter
             'required' => $required,
             'disabled' => $disabled,
             'aria-describedby' => $describedBy,
-            'x-model' => 'checked',
-            '@change' => 'change($event.target.checked)',
-            '@blur' => 'blur()',
-            ':aria-invalid' => "error ? 'true' : 'false'",
+            ...self::bindings('checkedModel', 'change'),
         ]);
+    }
+
+    /**
+     * What every control binds, by the names its factory answers to.
+     *
+     * @return array<string, string>
+     */
+    private static function bindings(string $model, string $changedOn): array
+    {
+        return [
+            'x-model' => $model,
+            '@' . $changedOn => 'changeFromEvent',
+            '@blur' => 'blur',
+            ':aria-invalid' => 'ariaInvalid',
+        ];
     }
 
     private function label(string $fieldId, string $label): string

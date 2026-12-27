@@ -1,7 +1,10 @@
 
 /**
  * Run with Playwright and Chromium available: node --test tests/browser/live-confirmation.test.mjs
- * Real deferred runtimes, Alpine, native forms and editing. Only the signed wire is simulated.
+ * Real deferred runtimes, Alpine, native forms and editing, with inline code blocked by the policy of
+ * greenhouse decisions/0675: a violation prints an error, and any console line fails the test it is in. The
+ * vendored Alpine is the standard build, so the policy still lets it evaluate.
+ * Only the signed wire is simulated.
  *
  * (c) Rodrigo Vicente - TeamX Agency — https://teamx.agency · Apache-2.0
  */
@@ -11,6 +14,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
+const POLICY = "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self'; object-src 'none'; base-uri 'self'";
 let browser;
 before(async () => {
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN });
@@ -20,14 +24,14 @@ after(async () => { await browser?.close(); });
 function board(tag, attribute = 'value=""') {
   const field = tag === 'textarea' ? '<textarea id="entry" name="title"'
     : `<input id="entry" name="title" ${attribute}`;
-  return `<main data-milpa-component-id="list" x-data="milpaComponent({componentId:'list'})">
-    <form id="create" @submit.prevent="act('save', Object.fromEntries(new FormData($event.target)))">
-      <label data-milpa-component-id="new" x-data="milpaField({storage:'none'})">
-        ${field} x-model="value" @input="change($event.target.value)" @blur="blur()">${tag === 'textarea' ? '</textarea>' : ''}
+  return `<main data-milpa-component-id="list" x-data="milpaComponent">
+    <form id="create" @submit.prevent="dispatchAction" data-milpa-action="save">
+      <label data-milpa-component-id="new" x-data="milpaField" data-milpa-config='{"storage":"none"}'>
+        ${field} x-model="valueModel" @input="changeFromEvent" @blur="blur">${tag === 'textarea' ? '</textarea>' : ''}
       </label>
       <button type="submit">Save</button>
     </form>
-    <form id="edit" @submit.prevent="act('edit', Object.fromEntries(new FormData($event.target)))">
+    <form id="edit" @submit.prevent="dispatchAction" data-milpa-action="edit">
       <input id="other" name="title" value="">
     </form>
     <output id="count">0</output>
@@ -47,7 +51,7 @@ async function open(t, tag = 'input') {
       return route.fulfill({ path: fileURLToPath(new URL('../../resources/' + file, import.meta.url)) });
     }
     if (file !== '') return route.fulfill({ status: 204 });
-    return route.fulfill({ contentType: 'text/html', body: `<!doctype html>
+    return route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': POLICY }, body: `<!doctype html>
       <script id="milpa-live-boot" type="application/json">{"endpoint":"/live"}</script>
       ${scripts.map(file => `<script defer src="/${file}"></script>`).join('')}
       ${board(tag)}<script data-milpa-state="list" type="application/milpa+xhtml">initial</script>` });
@@ -221,7 +225,7 @@ test('a validation render can rebind the field with a new initial value', async 
   await field.fill('next');
   await field.blur();
   await reply({ errors: { title: 'conflict' },
-    html: board('input', 'value="draft"').replace("storage:'none'", "value:'draft',storage:'none'") });
+    html: board('input', 'value="draft"').replace('"storage":"none"', '"value":"draft","storage":"none"') });
   await check('next');
 });
 

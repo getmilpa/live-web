@@ -22,6 +22,7 @@ use Milpa\Live\Contracts\Rendering\ComponentRendererInterface;
 use Milpa\Live\Contracts\Rendering\TemplateRendererInterface;
 use Milpa\Live\Contracts\Transport\StateTransferCodecInterface;
 use Milpa\Live\Events\LiveEventEmitter;
+use Milpa\Live\Support\AlpineBinding;
 use Milpa\Live\Support\Html;
 use Milpa\Live\ValueObjects\RenderRequest;
 use Milpa\Live\ValueObjects\RenderResult;
@@ -100,18 +101,15 @@ final readonly class AutocompleteHtmlRenderer implements ComponentRendererInterf
 
                 $rootAttributes = array_merge(
                     $this->client->rootAttributes($contract, $state),
-                    [
-                        'class' => 'mui-field',
-                        'x-data' => 'milpaAutocomplete(' . json_encode($options, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . ')',
-                        'x-init' => 'init()',
-                    ],
+                    ['class' => 'mui-field'],
+                    AlpineBinding::scope('milpaAutocomplete', $options),
                 );
 
                 $inputId = $state->componentId . '-input';
                 $listId = $state->componentId . '-listbox';
                 // Server-truth error (ADR#8): the message is rendered into the server HTML (visible
                 // without JS), and `hidden` conceals it when there is no server-side error; with JS
-                // alive, `x-bind:hidden="!error"` follows the reactive state. Same shape as the
+                // alive, `x-bind:hidden="hasNoError"` follows the reactive state. Same shape as the
                 // input/select fields (FormPrimitiveHtmlRenderer) — the error used to be JS-only
                 // (x-show + x-cloak, no text).
                 $errorText = (string) ($state->data['error'] ?? '');

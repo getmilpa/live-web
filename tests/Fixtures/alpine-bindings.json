@@ -1,0 +1,10 @@
+{
+    "milpaAutocomplete": ["ariaActive", "ariaExpanded", "close", "error", "hasNoError", "item.label", "item.value", "items", "moveNext", "movePrevious", "open", "queryModel", "removeItem", "search", "selectActive", "selectItem", "selected", "selected.length", "showsNoResults"],
+    "milpaCheckbox": ["ariaInvalid", "blur", "changeFromEvent", "checkedModel", "error", "hasNoError"],
+    "milpaCheckboxRemote": ["ariaInvalid", "blur", "changeFromEvent", "checkedModel", "error", "hasNoError"],
+    "milpaComponent": ["ariaBusy", "busy", "dispatchAction", "fireTransition", "moveTabFocus", "syncTabStop", "toggleDisclosure"],
+    "milpaDataTable": ["ariaSelected", "columnSort", "rowId", "rowSelected", "selectedRows", "selectedRows.length", "sortColumn", "toggleSelectedRow"],
+    "milpaField": ["ariaInvalid", "blur", "changeFromEvent", "error", "hasNoError", "valueModel"],
+    "milpaFieldRemote": ["ariaInvalid", "blur", "changeFromEvent", "error", "hasNoError", "valueModel"],
+    "milpaShellNav": ["navClass", "navExpanded", "toggleNav"]
+}

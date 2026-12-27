@@ -15,7 +15,9 @@ declare(strict_types=1);
 namespace Milpa\Live\Tests\Http;
 
 use Milpa\Live\Adapters\Alpine\AlpineRuntimeAdapter;
+use Milpa\Live\Assets\ComponentAssetOrchestrator;
 use Milpa\Live\Components\Autocomplete\AutocompleteComponent;
+use Milpa\Live\Components\BrandMarkComponent;
 use Milpa\Live\Contracts\Component\ComponentDefinitionInterface;
 use Milpa\Live\Contracts\Rendering\ComponentRendererInterface;
 use Milpa\Live\Contracts\Rendering\DeclaresClientAssets;
@@ -124,7 +126,7 @@ final class LiveEndpointTest extends TestCase
         self::assertCount(1, $response->body['data']['items']);
         self::assertSame('milpa', $response->body['data']['items'][0]['value']);
         self::assertStringContainsString('security="signed"', (string) $response->body['state']);
-        self::assertStringContainsString('milpaAutocomplete(', (string) $response->body['html']);
+        self::assertStringContainsString('x-data="milpaAutocomplete" data-milpa-config="{&quot;componentId&quot;:', (string) $response->body['html']);
         self::assertSame(
             'Search…',
             $response->body['assets']['components']['autocomplete@0.1.0']['messages']['autocomplete.search_placeholder'] ?? null,
@@ -173,6 +175,56 @@ final class LiveEndpointTest extends TestCase
             ['scripts' => ['/plugin/todo.js'], 'styles' => ['/plugin/todo.css']],
             $response->body['assets']['client'] ?? null,
         );
+    }
+
+    /**
+     * A host that serves component assets as files says where, and the wire carries URLs: the bytes could
+     * only be applied inline, which a strict policy blocks (greenhouse decisions/0675).
+     */
+    public function testComponentAssetsTravelAsUrlsWhenTheHostServesThem(): void
+    {
+        $renderer = new class (new AutocompleteHtmlRenderer(new AlpineRuntimeAdapter(), $this->codec)) implements ComponentRendererInterface {
+            public function __construct(private readonly ComponentRendererInterface $inner)
+            {
+            }
+
+            public function supportsTarget(RenderTarget $target): bool
+            {
+                return $this->inner->supportsTarget($target);
+            }
+
+            public function render(ComponentDefinitionInterface $component, RenderRequest $request): RenderResult
+            {
+                $rendered = $this->inner->render($component, $request);
+
+                return new RenderResult($rendered->output, $rendered->state, ['componentContracts' => [BrandMarkComponent::contract()]], format: $rendered->format);
+            }
+        };
+        $answer = function (?string $prefix) use ($renderer): array {
+            $endpoint = new LiveEndpoint(
+                components: $this->components,
+                codec: $this->codec,
+                authorizer: TestSecurityWiring::authorizer($this->components),
+                csrf: $this->csrf,
+                route: TestSecurityWiring::ROUTE,
+                renderers: ['autocomplete' => $renderer],
+                componentAssetsPrefix: $prefix,
+            );
+            $envelope = $this->codec->encodeState($this->initialState);
+
+            return $endpoint->handle($this->request('POST', 'search', $envelope, ['query' => 'mil']))->body['assets']['components'];
+        };
+        $key = 'brand-mark@' . BrandMarkComponent::contract()->contractVersion;
+        $served = (new ComponentAssetOrchestrator())->collect([BrandMarkComponent::contract()])->files();
+
+        $byUrl = $answer('/live/components');
+        self::assertSame(['styles' => ['/live/components/' . array_key_first($served)], 'scripts' => []], $byUrl[$key]['urls']);
+        self::assertSame('', $byUrl[$key]['styles']);
+        self::assertArrayHasKey('autocomplete.search_placeholder', $byUrl['autocomplete@0.1.0']['messages']);
+
+        $byBytes = $answer(null);
+        self::assertStringContainsString('@keyframes milpa-mark-sow', $byBytes[$key]['styles'], 'without a prefix the wire is what it was');
+        self::assertArrayNotHasKey('urls', $byBytes[$key]);
     }
 
     /** PINNED: replay -> 409, and stays rejected on repeated resubmission. */

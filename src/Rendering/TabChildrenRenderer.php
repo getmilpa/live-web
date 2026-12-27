@@ -360,7 +360,7 @@ final readonly class TabChildrenRenderer
 
         $barHtml = $indeterminate
             ? '<span class="mui-progress__bar"></span>'
-            : '<span class="mui-progress__bar" style="width:' . $pct . '%"></span>';
+            : PrimitivesHtmlRenderer::progressBar($pct);
 
         return '<div ' . $rootAttrs . '>'
             . $header

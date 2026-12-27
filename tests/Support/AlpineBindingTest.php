@@ -1,0 +1,102 @@
+<?php
+
+/*
+ * This file is part of milpa/live-web.
+ *
+ * (c) Rodrigo Vicente - TeamX Agency — https://teamx.agency
+ *
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+declare(strict_types=1);
+
+namespace Milpa\Live\Tests\Support;
+
+use Milpa\Live\Support\AlpineBinding;
+use Milpa\Live\Support\Html;
+use Milpa\Live\Support\StrictCspMarkup;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+#[CoversClass(AlpineBinding::class)]
+final class AlpineBindingTest extends TestCase
+{
+    public function testAScopeIsNamedAndItsConfigurationSitsBesideIt(): void
+    {
+        $attributes = AlpineBinding::scope('milpaDataTable', ['componentId' => 'año/1', 'page' => 2, 'rows' => []]);
+
+        self::assertSame('milpaDataTable', $attributes['x-data']);
+        self::assertSame('{"componentId":"año/1","page":2,"rows":[]}', $attributes['data-milpa-config']);
+    }
+
+    public function testAScopeWithNothingToSayDeclaresNoConfiguration(): void
+    {
+        self::assertSame(['x-data' => 'milpaShellNav'], AlpineBinding::scope('milpaShellNav'));
+    }
+
+    public function testAnActionDeclaresItsNameAndItsPayload(): void
+    {
+        self::assertSame(
+            ['data-milpa-action' => 'open', 'data-milpa-payload' => '{"id":7}', '@click' => 'dispatchAction'],
+            AlpineBinding::action('open', ['id' => 7]),
+        );
+        self::assertSame(
+            ['data-milpa-action' => 'save', '@submit.prevent' => 'dispatchAction'],
+            AlpineBinding::action('save', on: 'submit.prevent'),
+        );
+    }
+
+    /** A payload is read as an object: a list would arrive as one with numbers for names. */
+    public function testAPayloadIsAlwaysAnObject(): void
+    {
+        self::assertSame('{"0":"a","1":"b"}', AlpineBinding::action('open', ['a', 'b'])['data-milpa-payload']);
+        self::assertSame('{"0":1}', AlpineBinding::scope('milpaField', [1])['data-milpa-config']);
+    }
+
+    public function testDataCannotLeaveItsAttribute(): void
+    {
+        $hostile = '"><script>x()</script><b style=\'a\' onclick="y()';
+        $html = '<div ' . Html::attrs(AlpineBinding::scope('milpaField', ['value' => $hostile])) . '></div>'
+            . '<b ' . Html::attrs(AlpineBinding::action($hostile, ['value' => $hostile])) . '></b>';
+
+        self::assertSame([], StrictCspMarkup::violations($html));
+        self::assertSame(2, preg_match_all('/<[a-z]/', $html));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function notNames(): iterable
+    {
+        yield 'a call' => ['milpaField({})'];
+        yield 'an object' => ['{ open: false }'];
+        yield 'nothing' => [''];
+        yield 'a trailing newline' => ["milpaField\n"];
+    }
+
+    #[DataProvider('notNames')]
+    public function testOnlyANameCanBeAScope(string $factory): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('MilpaLive.register()');
+
+        AlpineBinding::scope($factory);
+    }
+
+    public function testAnActionHasAName(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        AlpineBinding::action('');
+    }
+
+    /** A configuration that cannot be written is an error here, not a component that mounts empty. */
+    public function testAValueJsonCannotCarryIsRefused(): void
+    {
+        $this->expectException(\JsonException::class);
+
+        AlpineBinding::scope('milpaField', ['value' => \INF]);
+    }
+}

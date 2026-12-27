@@ -3,7 +3,7 @@
  *
  * The OTHER layer (ADR#9, greenhouse decisions/0083): the client half of the live wire. Where
  * milpa-live.js only activates local UX, this file takes an action a server-rendered component
- * declared (`@click="sort(key)"`, `@change="toggleRow(id)"`), sends it to the LiveEndpoint, and
+ * declared (`@click="dispatchAction" data-milpa-action="open" data-milpa-payload='{"id":7}'`), sends it to the LiveEndpoint, and
  * applies what the server answers. It decides NOTHING: the server holds the truth and the signed
  * state; this runtime only echoes the envelope it was handed and paints the HTML it gets back.
  *
@@ -47,6 +47,8 @@
     console.warn('[milpa-live-remote] runtime loaded twice; ignoring the second copy');
     return;
   }
+
+  var bindings = runtime.bindings;
 
   function bootData() {
     var el = document.getElementById('milpa-live-boot');
@@ -126,8 +128,9 @@
   }
 
   // A live render can introduce a component that was not present in the initial document. The server
-  // returns resolved bytes (never package paths) for those contracts plus URL assets from renderers.
-  // Seed from the SSR tags, then remember every addition so repeated renders cost each asset once.
+  // returns URLs for those contracts when the host serves them, and resolved bytes (never package paths)
+  // when it does not, plus URL assets from renderers. Seed from the SSR tags, then remember every addition
+  // so repeated renders cost each asset once.
   var installedComponentAssets = null;
   var installedClientStyles = null;
   var installedClientScripts = null;
@@ -221,29 +224,49 @@
     mark(el, 'data-milpa-components', present.join(' '));
   }
 
+  // A stylesheet object is not inline style, so a strict `style-src 'self'` allows it. A browser without
+  // constructable stylesheets gets the element, which that policy blocks: serve the contracts by URL there.
+  function installStyleBytes(css, key, target) {
+    if (!css) { return; }
+    if (typeof CSSStyleSheet === 'function' && document.adoptedStyleSheets) {
+      var sheet = new CSSStyleSheet();
+      sheet.replaceSync(css);
+      document.adoptedStyleSheets = Array.from(document.adoptedStyleSheets).concat([sheet]);
+      return;
+    }
+    appendInline('style', css, key, target);
+  }
+
+  function appendInline(tag, text, key, target) {
+    if (!target || typeof target.appendChild !== 'function' || typeof document.createElement !== 'function') { return; }
+    var el = document.createElement(tag);
+    mark(el, 'data-milpa-assets', 'components');
+    mark(el, 'data-milpa-components', key);
+    el.textContent = text;
+    target.appendChild(el);
+  }
+
   function installComponentAssets(components) {
-    if (!components || typeof components !== 'object') { return; }
+    if (!components || typeof components !== 'object') { return Promise.resolve(); }
     var target = appendTarget();
+    var loaded = Promise.resolve();
     Object.keys(components).forEach(function (key) {
       if (installedComponentAssets[key]) { return; }
       installedComponentAssets[key] = true;
       var contribution = components[key] || {};
-      if (contribution.styles && target && typeof target.appendChild === 'function' && typeof document.createElement === 'function') {
-        var style = document.createElement('style');
-        mark(style, 'data-milpa-assets', 'components');
-        mark(style, 'data-milpa-components', key);
-        style.textContent = contribution.styles;
-        target.appendChild(style);
-      }
-      if (Array.isArray(contribution.scripts) && contribution.scripts.length && target && typeof target.appendChild === 'function' && typeof document.createElement === 'function') {
-        var script = document.createElement('script');
-        mark(script, 'data-milpa-assets', 'components');
-        mark(script, 'data-milpa-components', key);
-        script.textContent = contribution.scripts.join('\n');
-        target.appendChild(script);
+      var urls = contribution.urls || {};
+      (urls.styles || []).forEach(installClientStyle);
+      (urls.scripts || []).forEach(function (src) { loaded = loaded.then(function () { return installClientScript(src); }); });
+      // A component whose scripts did not arrive is not installed: the next response asks for them again.
+      loaded = loaded.catch(function (e) { delete installedComponentAssets[key]; throw e; });
+      installStyleBytes(contribution.styles, key, target);
+      // There is no way to run script bytes that a strict `script-src 'self'` allows. Serve them by URL.
+      if (Array.isArray(contribution.scripts) && contribution.scripts.length) {
+        appendInline('script', contribution.scripts.join('\n'), key, target);
       }
       mergeMessages(contribution.messages, key);
     });
+    return loaded;
   }
 
   function installAssets(assets) {
@@ -254,7 +277,7 @@
     styles.forEach(installClientStyle);
     var loaded = Promise.resolve();
     scripts.forEach(function (src) { loaded = loaded.then(function () { return installClientScript(src); }); });
-    return loaded.then(function () { installComponentAssets(assets && assets.components); });
+    return loaded.then(function () { return installComponentAssets(assets && assets.components); });
   }
 
   function selectorValue(value) {
@@ -395,7 +418,7 @@
 
   function localModel(field) {
     var scope = field.closest('[x-data]');
-    if (scope && /^milpaField\(/.test(scope.getAttribute('x-data')) && window.Alpine && window.Alpine.$data) {
+    if (scope && /^milpaField(\(|$)/.test(scope.getAttribute('x-data')) && window.Alpine && window.Alpine.$data) {
       return window.Alpine.$data(scope);
     }
     return null;
@@ -470,6 +493,9 @@
     var keepUncontrolledOpen = (tag === 'DETAILS' || tag === 'DIALOG')
       && incoming.getAttribute('data-milpa-controlled') !== 'true';
     var incomingNames = {};
+    var scope = existing.getAttribute('x-data');
+    var remount = scope !== null && scope === incoming.getAttribute('x-data')
+      && existing.getAttribute('data-milpa-config') !== incoming.getAttribute('data-milpa-config');
     var i, attr;
 
     for (i = 0; i < incoming.attributes.length; i++) {
@@ -490,6 +516,10 @@
         existing.removeAttribute(attr.name);
       }
     }
+
+    // Alpine re-reads a scope when its `x-data` attribute is written. The state it starts from is declared
+    // beside it, so a change of that alone writes `x-data` too: otherwise a child keeps its old state.
+    if (remount) { existing.setAttribute('x-data', scope); }
 
     if (tag === 'DETAILS' && incoming.getAttribute('data-milpa-controlled') === 'true') {
       existing.open = incoming.hasAttribute ? incoming.hasAttribute('open') : Boolean(incoming.getAttribute('open') !== null);
@@ -618,11 +648,13 @@
     if (!incomingRoot) { incomingRoot = tpl.content.firstElementChild; }
     if (!incomingRoot || incomingRoot.tagName !== componentRoot.tagName) { return null; }
 
-    // If Alpine's x-data initialization string changed (e.g. baked initialState in milpaDataTable),
-    // fall back to full component replacement so Alpine re-initializes with the new state.
-    var prevXData = componentRoot.getAttribute('x-data');
-    var nextXData = incomingRoot.getAttribute('x-data');
-    if (prevXData !== nextXData) { return null; }
+    // If what Alpine starts the root from changed — its factory, or the configuration declared beside it
+    // (e.g. the initialState of milpaDataTable) — fall back to full component replacement so Alpine
+    // re-initializes with the new state.
+    var changed = ['x-data', 'data-milpa-config'].some(function (name) {
+      return componentRoot.getAttribute(name) !== incomingRoot.getAttribute(name);
+    });
+    if (changed) { return null; }
 
     morphNode(componentRoot, incomingRoot, request);
 
@@ -783,16 +815,35 @@
     });
   }
 
+  // The payload an element declares, plus its fields when it is a form. A field never overwrites what the
+  // server declared.
+  function declaredPayload(el) {
+    var payload = bindings.declaredJson(el, 'data-milpa-payload', 'dispatchAction') || {};
+    return el.tagName === 'FORM' ? Object.assign(Object.fromEntries(new FormData(el)), payload) : payload;
+  }
+
+  // `@click="dispatchAction" data-milpa-action="open" data-milpa-payload='{"id":7}'`, or on a form
+  // `@submit.prevent="dispatchAction" data-milpa-action="save"`.
+  function dispatchAction() {
+    return this.act(bindings.declared(this, 'data-milpa-action'), declaredPayload(this.$el));
+  }
+
   // A registered application component uses the same signed transport and HTML reconciliation as the
   // built-in widgets. Its renderer declares actions; the browser never implements their domain logic.
+  // Its root already carries `data-milpa-component-id`, so `x-data="milpaComponent"` needs nothing else.
   function milpaComponent(config) {
     var cfg = config || {};
     return {
-      componentId: cfg.componentId || '',
+      componentId: cfg.componentId || attribute(this && this.$el, 'data-milpa-component-id') || '',
       busy: false,
       error: null,
       moveTabFocus: moveTabFocus,
       syncTabStop: syncTabStop,
+      dispatchAction: dispatchAction,
+      fireTransition: function () { return this.act('fire', { event: bindings.declared(this, 'data-milpa-action') }); },
+      // A named sibling may have closed this element since its state was signed, so the element is asked.
+      toggleDisclosure: function () { return this.act('toggle', { open: !this.$el.closest('details').open }); },
+      ariaBusy: function () { return this.busy ? 'true' : 'false'; },
       act: function (action, payload) {
         if (this.busy) { return Promise.resolve(); }
         var self = this;
@@ -820,7 +871,7 @@
   function milpaDataTable(config) {
     var cfg = config || {};
     var initial = cfg.initialState || {};
-    return {
+    return Object.assign({
       componentId: cfg.componentId || '',
       selectedRows: Array.isArray(initial.selectedRows) ? initial.selectedRows.slice() : [],
       sortBy: initial.sortBy != null ? initial.sortBy : '',
@@ -872,7 +923,9 @@
         return this.act('toggle-row', { rowId: rowId });
       },
       clearSelection: function () { this.selectedRows = []; return this.act('clear-selection', {}); },
-    };
+      dispatchAction: dispatchAction,
+      goToPage: function () { return this.setPage(Number(bindings.declared(this, 'data-milpa-page'))); },
+    }, bindings.table);
   }
 
   // Write the server's freshly signed envelope back into the DOM so the NEXT action echoes it. A
@@ -908,6 +961,18 @@
       activeIndex: -1,
 
       init: function () {},
+
+      // The names its markup binds. `item` and `index` are the ones the surrounding `x-for` put in scope.
+      queryModel: bindings.model('query'),
+      hasNoError: bindings.error.hasNoError,
+      ariaExpanded: function () { return this.open ? 'true' : 'false'; },
+      ariaActive: function () { return this.index === this.activeIndex ? 'true' : 'false'; },
+      showsNoResults: function () { return !this.loading && this.items.length === 0 && this.query.length > 0; },
+      close: function () { this.open = false; },
+      moveNext: function () { this.move(1); },
+      movePrevious: function () { this.move(-1); },
+      selectItem: function () { return this.select(this.item); },
+      removeItem: function () { return this.remove(this.item); },
 
       submit: function (action, payload, sync) {
         var self = this;
@@ -984,7 +1049,7 @@
   function milpaFieldRemote(config) {
     var cfg = config || {};
     var initial = cfg.initialState || {};
-    return {
+    return Object.assign({
       componentId: cfg.componentId || '',
       value: initial.value != null ? initial.value : (cfg.value || ''),
       error: initial.error != null ? initial.error : null,
@@ -1011,7 +1076,7 @@
           .catch(function (e) { self.error = e.message; })
           .then(function () { self.busy = false; });
       },
-    };
+    }, bindings.field);
   }
 
   // milpaCheckboxRemote: checkbox whose toggled state validates/dispatches on the server and applies
@@ -1019,14 +1084,14 @@
   function milpaCheckboxRemote(config) {
     var cfg = config || {};
     var initial = cfg.initialState || {};
-    return {
+    return Object.assign({
       componentId: cfg.componentId || '',
       checked: initial.checked != null ? Boolean(initial.checked) : Boolean(cfg.value),
       error: initial.error != null ? initial.error : null,
       busy: false,
       init: function () {},
       toggle: function (v) {
-        this.checked = v !== undefined ? Boolean(v) : !this.checked;
+        this.checked = bindings.given(v) !== undefined ? Boolean(v) : !this.checked;
         return this.sync('change');
       },
       change: function (v) { return this.toggle(v); },
@@ -1052,7 +1117,7 @@
           .catch(function (e) { self.error = e.message; })
           .then(function () { self.busy = false; });
       },
-    };
+    }, bindings.checkbox);
   }
 
   // Through the local runtime's registry: the data table REPLACES the local variant (the one explicit,

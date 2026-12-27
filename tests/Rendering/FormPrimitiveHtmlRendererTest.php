@@ -96,8 +96,8 @@ XHTML,
             new ComponentContext('form-prototype', route: '/lab/form'),
         );
 
-        self::assertStringContainsString('milpaField(', $compiled->output);
-        self::assertStringContainsString('milpaCheckbox(', $compiled->output);
+        self::assertStringContainsString('x-data="milpaField" data-milpa-config="{&quot;componentId&quot;:', $compiled->output);
+        self::assertStringContainsString('x-data="milpaCheckbox" data-milpa-config="{&quot;componentId&quot;:', $compiled->output);
         self::assertStringContainsString('<textarea', $compiled->output);
         self::assertStringContainsString('<select', $compiled->output);
         self::assertStringContainsString('mui-select-wrap', $compiled->output);
@@ -123,13 +123,13 @@ XHTML,
             context: new ComponentContext('composer-message', route: '/desktop/live'),
             props: ['name' => 'message', 'remote' => true],
         ));
-        self::assertStringContainsString('x-data="milpaFieldRemote(', $remote->output);
+        self::assertStringContainsString('x-data="milpaFieldRemote"', $remote->output);
 
         $local = $renderer->render(new TextareaComponent(), new RenderRequest(
             context: new ComponentContext('note', route: '/desktop/live'),
             props: ['name' => 'note'],
         ));
-        self::assertStringContainsString('x-data="milpaField(', $local->output);
+        self::assertStringContainsString('x-data="milpaField"', $local->output);
         self::assertStringNotContainsString('milpaFieldRemote', $local->output);
     }
 

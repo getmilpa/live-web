@@ -26,4 +26,30 @@ final class ComponentStylesTest extends TestCase
         self::assertSame('@milpa/design', $source['package']);
         self::assertCount(5, $source['sha256']);
     }
+
+    /** What the renderers wrote in `style` attributes until a strict policy blocked them (greenhouse decisions/0675). */
+    public function testTheRuntimeStylesAnswerEveryLayoutValueTheRenderersPrint(): void
+    {
+        $path = ComponentStyles::path(ComponentStyles::RUNTIME);
+        self::assertNotNull($path);
+        $css = (string) file_get_contents($path);
+
+        self::assertStringContainsString('grid-template-columns: repeat(var(--mui-grid-columns), minmax(0, 1fr))', $css);
+        self::assertStringContainsString('grid-column: span var(--mui-panel-span)', $css);
+        foreach (range(1, 6) as $n) {
+            self::assertStringContainsString("[data-milpa-columns=\"$n\"] { --mui-grid-columns: $n; }", $css);
+            self::assertStringContainsString("[data-milpa-span=\"$n\"] { --mui-panel-span: $n; }", $css);
+        }
+        self::assertSame('/ui/milpa-live-web.css', ComponentStyles::url('/ui', ComponentStyles::RUNTIME));
+    }
+
+    /** A host that already serves the bundle needs no second stylesheet. */
+    public function testTheBundleCarriesTheRuntimeStyles(): void
+    {
+        $runtime = (string) file_get_contents((string) ComponentStyles::path(ComponentStyles::RUNTIME));
+        $rules = trim((string) preg_replace('~/\*.*?\*/~s', '', $runtime));
+
+        self::assertNotSame('', $rules);
+        self::assertStringEndsWith("\n" . $rules . "\n", (string) file_get_contents((string) ComponentStyles::path()));
+    }
 }

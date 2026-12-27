@@ -17,6 +17,22 @@
   overflow: visible;
 }
 
+/* A grain says its place in the sowing as data; the number becomes a property here, because a strict
+   `style-src` blocks it in a `style` attribute. */
+rect[data-i="0"] { --i: 0; }
+rect[data-i="1"] { --i: 1; }
+rect[data-i="2"] { --i: 2; }
+rect[data-i="3"] { --i: 3; }
+rect[data-i="4"] { --i: 4; }
+rect[data-i="5"] { --i: 5; }
+rect[data-i="6"] { --i: 6; }
+rect[data-i="7"] { --i: 7; }
+rect[data-i="8"] { --i: 8; }
+rect[data-i="9"] { --i: 9; }
+rect[data-i="10"] { --i: 10; }
+rect[data-i="11"] { --i: 11; }
+rect[data-i="12"] { --i: 12; }
+
 /* The mark is BRAND, not UI: constant mono-gold in both themes, never var(--accent) — the logo kit
    forbids it, and WCAG exempts logotypes from contrast adaptation. Hence a literal, not a token. */
 rect {

@@ -23,6 +23,7 @@ use Milpa\Live\Components\Dashboard\DashboardSidebarComponent;
 use Milpa\Live\Components\Dashboard\DashboardTopbarComponent;
 use Milpa\Live\Components\Dashboard\DataTableComponent;
 use Milpa\Live\Components\Dashboard\MetricCardComponent;
+use Milpa\Live\Contracts\Component\ComponentDefinitionInterface;
 use Milpa\Live\Rendering\DashboardHtmlRenderer;
 use Milpa\Live\Rendering\XhtmlComponentCompiler;
 use Milpa\Live\Runtime\InMemoryComponentRegistry;
@@ -30,7 +31,9 @@ use Milpa\Live\Security\HmacStateSigner;
 use Milpa\Live\Security\SignedXhtmlStateTransferCodec;
 use Milpa\Live\Transport\XhtmlStateTransferCodec;
 use Milpa\Live\ValueObjects\ComponentContext;
+use Milpa\Live\ValueObjects\RenderRequest;
 use Milpa\Live\ValueObjects\RenderTarget;
+use Milpa\Live\ValueObjects\StateSnapshot;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -121,11 +124,28 @@ XHTML,
         self::assertStringContainsString('mui-stat', $compiled->output);
         self::assertStringContainsString('mui-table-wrap', $compiled->output);
         self::assertStringContainsString('mui-table__sort', $compiled->output);
-        self::assertStringContainsString(':aria-sort="sortState(&quot;account&quot;)"', $compiled->output);
-        self::assertStringContainsString(':aria-selected="isSelected(&quot;deal-1&quot;)', $compiled->output);
-        self::assertStringContainsString('milpaDataTable(', $compiled->output);
+        self::assertStringContainsString('data-milpa-column="account" :aria-sort="columnSort"', $compiled->output);
+        self::assertStringContainsString('<tr data-milpa-row="deal-1" :aria-selected="ariaSelected">', $compiled->output);
+        self::assertStringContainsString('x-data="milpaDataTable" data-milpa-config="{&quot;componentId&quot;:', $compiled->output);
         self::assertStringContainsString('security="signed"', $compiled->output, 'dashboard states must be signed when rendered via the signed codec');
-        self::assertStringNotContainsString('@click="sort("', $compiled->output, 'sort handlers must be escaped');
+        self::assertStringContainsString('data-milpa-column="account" @click="sortColumn"', $compiled->output);
+        self::assertStringContainsString('data-milpa-columns="2"', $compiled->output);
+        self::assertStringContainsString('data-milpa-span="1"', $compiled->output);
         self::assertStringNotContainsString('mui-dashboard-shell', $compiled->output, 'legacy local dashboard shell class must not reappear');
+    }
+
+    /** A state that did not come from `mount()` may say any number; the stylesheet has a rule for six. */
+    public function testALayoutValueStaysInsideTheRulesTheStylesheetHas(): void
+    {
+        $renderer = new DashboardHtmlRenderer(new AlpineRuntimeAdapter(), new XhtmlStateTransferCodec());
+        $paint = static fn (ComponentDefinitionInterface $component, string $name, string $key, mixed $value): string => $renderer->render($component, new RenderRequest(
+            new ComponentContext('c'),
+            state: new StateSnapshot('c', $name, '0.1.0', [], [$key => $value]),
+        ))->output;
+
+        foreach ([[9, 6], [0, 1], ['4', 4], ['wide', 1]] as [$value, $printed]) {
+            self::assertStringContainsString('data-milpa-columns="' . $printed . '"', $paint(new DashboardGridComponent(), 'dashboard-grid', 'columns', $value));
+            self::assertStringContainsString('data-milpa-span="' . $printed . '"', $paint(new DashboardPanelComponent(), 'dashboard-panel', 'span', $value));
+        }
     }
 }

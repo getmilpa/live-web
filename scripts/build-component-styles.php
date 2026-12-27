@@ -27,6 +27,9 @@ foreach ($files as $file) {
     $withoutComments = (string) preg_replace('~/\*.*?\*/~s', '', $contents);
     $css .= "\n/* " . $file . " */\n" . trim((string) preg_replace('/[\t ]+$/m', '', $withoutComments)) . "\n";
 }
+// This package's own rules close the bundle, so a host that serves it needs no second stylesheet.
+$own = (string) file_get_contents(dirname(__DIR__) . '/resources/design/milpa-live-web.css');
+$css .= "\n/* milpa-live-web.css */\n" . trim((string) preg_replace('~/\*.*?\*/~s', '', $own)) . "\n";
 $outputs = [
     'milpa-components.css' => $css,
     'milpa-components.source.json' => json_encode(['package' => '@milpa/design', 'version' => $package['version'], 'license' => 'Apache-2.0', 'source' => 'https://github.com/getmilpa/milpa-design', 'sha256' => $hashes], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n",

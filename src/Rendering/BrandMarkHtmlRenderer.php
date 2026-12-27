@@ -68,7 +68,7 @@ final class BrandMarkHtmlRenderer implements ComponentRendererInterface
 
         foreach (BrandMarkComponent::grains() as $grain) {
             $grains .= \sprintf(
-                '<rect x="%s" y="%s" width="10" height="10" rx="2.5" style="--i:%d"/>',
+                '<rect x="%s" y="%s" width="10" height="10" rx="2.5" data-i="%d"/>',
                 $grain['x'],
                 $grain['y'],
                 $grain['i'],
