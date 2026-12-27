@@ -60,7 +60,7 @@ final class AutocompleteHtmlRendererTest extends TestCase
         $rendered = $renderer->render($component, new RenderRequest($context, $props, $state));
 
         self::assertSame(RenderTarget::HTML, $rendered->format);
-        self::assertStringContainsString('milpaAutocomplete(', $rendered->output);
+        self::assertStringContainsString('x-data="milpaAutocomplete" data-milpa-config="{&quot;componentId&quot;:', $rendered->output);
         self::assertStringContainsString('<milpa-state', $rendered->output);
         self::assertStringContainsString('name="customer[]"', $rendered->output, 'multiselect must use array hidden-input naming');
         self::assertSame('/milpa-live.js', $rendered->assets['script']);

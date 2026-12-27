@@ -75,7 +75,7 @@ final class XhtmlComponentCompilerTest extends TestCase
             $this->context,
         );
 
-        self::assertStringContainsString('milpaAutocomplete(', $compiled->output);
+        self::assertStringContainsString('x-data="milpaAutocomplete" data-milpa-config="{&quot;componentId&quot;:', $compiled->output);
         self::assertStringContainsString('mui-selection-tray', $compiled->output);
         self::assertStringContainsString('mui-badge', $compiled->output);
         self::assertStringContainsString('x-for="item in selected"', $compiled->output);

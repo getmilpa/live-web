@@ -185,14 +185,14 @@ final class TabChildrenRendererTest extends TestCase
         self::assertStringContainsString('mui-progress-group', $output);
         self::assertStringContainsString('mui-progress--success mui-progress--lg', $output);
         self::assertStringContainsString('aria-valuenow="40"', $output);
-        self::assertStringContainsString('width:50%', $output);
+        self::assertStringContainsString('<svg class="mui-progress__bar" width="50%" aria-hidden="true"></svg>', $output);
         self::assertStringContainsString('<details class="mui-disclosure mui-disclosure--card" name="notes" open="open">', $output);
         self::assertStringContainsString('mui-disclosure__body', $output);
         self::assertStringContainsString('<p>Nested note</p>', $output);
         self::assertStringContainsString('<span>Inline hint</span>', $output);
         self::assertStringContainsString('<p>Second panel</p>', $output);
-        self::assertStringNotContainsString('act(\'toggle\'', $output);
-        self::assertStringNotContainsString('x-data="milpaComponent({&quot;componentId&quot;:&quot;mui-tab', $output);
+        self::assertStringNotContainsString('toggleDisclosure', $output, 'a nested disclosure is the browser\'s own');
+        self::assertSame(1, substr_count($output, 'x-data='), 'only the tabs themselves are a component');
     }
 
     public function testContentAndChildrenRenderTogetherWithEscapedParagraph(): void

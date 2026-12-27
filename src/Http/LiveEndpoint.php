@@ -80,8 +80,9 @@ final readonly class LiveEndpoint
     private const float CSRF_REFRESH_FRACTION = 0.1;
 
     /**
-     * @param array<string, ComponentRendererInterface>|ComponentRendererRegistry $renderers   component name => renderer used to re-render after handle(), or a registry answering {@see ComponentRendererRegistry::resolveFor()} per name (its `registerFor()`ed renderers only — like the array, no fallback)
-     * @param array<string, array<string, mixed>>                                 $renderProps component name => base render props needed to re-render faithfully (e.g. the live endpoint URL)
+     * @param array<string, ComponentRendererInterface>|ComponentRendererRegistry $renderers             component name => renderer used to re-render after handle(), or a registry answering {@see ComponentRendererRegistry::resolveFor()} per name (its `registerFor()`ed renderers only — like the array, no fallback)
+     * @param array<string, array<string, mixed>>                                 $renderProps           component name => base render props needed to re-render faithfully (e.g. the live endpoint URL)
+     * @param string|null                                                         $componentAssetsPrefix where the host answers {@see \Milpa\Live\Assets\PageAssets::files()}; with it a response names the assets of a newly rendered component by URL, and without it carries their bytes, which a strict policy does not let the browser run
      */
     public function __construct(
         private ComponentRegistryInterface $components,
@@ -95,6 +96,7 @@ final readonly class LiveEndpoint
         private ComponentAssetOrchestrator $assetOrchestrator = new ComponentAssetOrchestrator(),
         private string $locale = ComponentMessages::DEFAULT_LOCALE,
         private ?ActionOperationInvokerInterface $operationInvoker = null,
+        private ?string $componentAssetsPrefix = null,
     ) {
         // The dispatcher enters this package here, so the catalogue can be read at
         // boot instead of only after the first request (greenhouse decisions/0228).
@@ -274,7 +276,9 @@ final readonly class LiveEndpoint
             'errors' => $result->errors,
             'assets' => [
                 'client' => $clientAssets->toArray(),
-                'components' => $declared->components,
+                'components' => $this->componentAssetsPrefix === null
+                    ? $declared->components
+                    : $declared->componentUrls($this->componentAssetsPrefix),
             ],
         ];
         if ($operationOutcome !== null) {

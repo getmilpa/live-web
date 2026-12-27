@@ -1,0 +1,28 @@
+/*
+ * The layout values the renderers of milpa/live-web print as data (greenhouse decisions/0675).
+ *
+ * They used to be `style` attributes, which a strict `style-src` blocks. The contracts allow one to six
+ * columns, and a panel spans one to six of them, so six rules say each. They sit in the layouts layer: a
+ * host's own rule wins, which it could not do against an inline style.
+ */
+@layer milpa.layouts {
+.mui-dashboard-grid {
+  --mui-grid-columns: 3;
+  display: grid; gap: var(--mui-space-4, 1rem);
+  grid-template-columns: repeat(var(--mui-grid-columns), minmax(0, 1fr));
+}
+.mui-dashboard-grid[data-milpa-columns="1"] { --mui-grid-columns: 1; }
+.mui-dashboard-grid[data-milpa-columns="2"] { --mui-grid-columns: 2; }
+.mui-dashboard-grid[data-milpa-columns="3"] { --mui-grid-columns: 3; }
+.mui-dashboard-grid[data-milpa-columns="4"] { --mui-grid-columns: 4; }
+.mui-dashboard-grid[data-milpa-columns="5"] { --mui-grid-columns: 5; }
+.mui-dashboard-grid[data-milpa-columns="6"] { --mui-grid-columns: 6; }
+
+[data-milpa-span] { grid-column: span var(--mui-panel-span); }
+[data-milpa-span="1"] { --mui-panel-span: 1; }
+[data-milpa-span="2"] { --mui-panel-span: 2; }
+[data-milpa-span="3"] { --mui-panel-span: 3; }
+[data-milpa-span="4"] { --mui-panel-span: 4; }
+[data-milpa-span="5"] { --mui-panel-span: 5; }
+[data-milpa-span="6"] { --mui-panel-span: 6; }
+}

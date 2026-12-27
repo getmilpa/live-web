@@ -83,8 +83,8 @@ test('built-ins bind first, queued plugin factories follow in registration order
   const p = page();
   p.load(LOCAL);
   const live = p.sandbox.window.MilpaLive;
-  const a = () => ({ a: true });
-  const b = () => ({ b: true });
+  const a = () => 'a';
+  const b = () => 'b';
 
   live.register('pluginA', a);
   live.register('pluginB', b);
@@ -92,14 +92,14 @@ test('built-ins bind first, queued plugin factories follow in registration order
   assert.equal(live.registered('nope'), false);
 
   const calls = p.startAlpine();
-  assert.deepEqual(calls.map(([name]) => name), ['milpaField', 'milpaCheckbox', 'milpaDataTable', 'pluginA', 'pluginB']);
-  assert.equal(calls[3][1], a);
-  assert.equal(calls[4][1], b);
+  assert.deepEqual(calls.map(([name]) => name), ['milpaField', 'milpaCheckbox', 'milpaDataTable', 'milpaShellNav', 'pluginA', 'pluginB']);
+  assert.equal(calls[4][1](), 'a');
+  assert.equal(calls[5][1](), 'b');
 
-  const c = () => ({ c: true });
-  live.register('pluginC', c);
-  assert.equal(calls.length, 6, 'after start, register() hands the factory to Alpine immediately');
-  assert.deepEqual(calls[5], ['pluginC', c]);
+  live.register('pluginC', () => 'c');
+  assert.equal(calls.length, 7, 'after start, register() hands the factory to Alpine immediately');
+  assert.equal(calls[6][0], 'pluginC');
+  assert.equal(calls[6][1](), 'c');
 });
 
 test('registering a name that is already bound throws, naming it — built-ins included', () => {
@@ -114,7 +114,7 @@ test('registering a name that is already bound throws, naming it — built-ins i
   throwsMatching(() => live.register('pluginX', 'not a function'), /needs a factory function/);
 
   const calls = p.startAlpine();
-  assert.deepEqual(calls.map(([name]) => name), ['milpaField', 'milpaCheckbox', 'milpaDataTable', 'pluginA'], 'nothing was overridden, nothing was double-bound');
+  assert.deepEqual(calls.map(([name]) => name), ['milpaField', 'milpaCheckbox', 'milpaDataTable', 'milpaShellNav', 'pluginA'], 'nothing was overridden, nothing was double-bound');
 });
 
 test('the remote runtime replaces milpaDataTable through the explicit replace path and registers its other factories', () => {
@@ -129,7 +129,7 @@ test('the remote runtime replaces milpaDataTable through the explicit replace pa
   const calls = p.startAlpine();
   assert.deepEqual(
     calls.map(([name]) => name),
-    ['milpaField', 'milpaCheckbox', 'milpaDataTable', 'milpaAutocomplete', 'milpaFieldRemote', 'milpaCheckboxRemote', 'milpaComponent'],
+    ['milpaField', 'milpaCheckbox', 'milpaDataTable', 'milpaShellNav', 'milpaAutocomplete', 'milpaFieldRemote', 'milpaCheckboxRemote', 'milpaComponent'],
     'the replaced name keeps its slot; new names queue after the built-ins',
   );
   const tables = calls.filter(([name]) => name === 'milpaDataTable');
@@ -153,7 +153,7 @@ test('the second copy of the remote runtime is refused with a warning; the repla
   const calls = p.startAlpine();
   assert.deepEqual(
     calls.map(([name]) => name),
-    ['milpaField', 'milpaCheckbox', 'milpaDataTable', 'milpaAutocomplete', 'milpaFieldRemote', 'milpaCheckboxRemote', 'milpaComponent'],
+    ['milpaField', 'milpaCheckbox', 'milpaDataTable', 'milpaShellNav', 'milpaAutocomplete', 'milpaFieldRemote', 'milpaCheckboxRemote', 'milpaComponent'],
     'each factory bound once',
   );
 });
@@ -167,14 +167,13 @@ test('Alpine already on the page: the runtime warns, binds at once, and register
 
   assert.equal(p.warnings.length, 1);
   assert.match(p.warnings[0], /\[milpa-live\] Alpine loaded before the runtime/);
-  assert.deepEqual(calls.map(([name]) => name), ['milpaField', 'milpaCheckbox', 'milpaDataTable'], 'the built-ins reached Alpine');
+  assert.deepEqual(calls.map(([name]) => name), ['milpaField', 'milpaCheckbox', 'milpaDataTable', 'milpaShellNav'], 'the built-ins reached Alpine');
   assert.equal((p.listeners['alpine:init'] || []).length, 0, 'no listener waiting for an alpine:init that will never fire');
   assert.notEqual(p.sandbox.Alpine.store('milpa'), undefined, 'the signals store was seeded');
 
-  const late = () => ({ late: true });
-  live.register('late', late);
+  live.register('late', () => 'late');
   assert.equal(live.registered('late'), true);
-  assert.deepEqual(calls[3], ['late', late], 'handed to Alpine at once, not queued');
+  assert.deepEqual([calls[4][0], calls[4][1]()], ['late', 'late'], 'handed to Alpine at once, not queued');
 });
 
 test('the remote runtime without the local one fails loudly', () => {
@@ -555,4 +554,44 @@ test('non-destructive DOM morphing preserves focused inputs, uncontrolled open <
   assert.equal(existing.childNodes[3], cardB, 'keyed element B moved without destroying its DOM node');
   assert.equal(existing.childNodes[4], cardA, 'keyed element A kept its DOM node');
   assert.equal(cardB.textContent, 'Card B updated');
+});
+
+test('a child whose declared configuration changed is mounted again; one that did not is left alone', () => {
+  const p = page();
+  p.load(LOCAL);
+  p.load(REMOTE);
+  const child = (id, config) => {
+    const el = makeEl('div', { id, 'x-data': 'milpaField', 'data-milpa-config': config });
+    const write = el.setAttribute;
+    el.written = [];
+    el.setAttribute = function (name, value) { this.written.push([name, value]); write.call(this, name, value); };
+    return el;
+  };
+  const changed = child('a', '{"value":"old"}');
+  const same = child('b', '{"value":"kept"}');
+  const existing = makeEl('section', {}, [changed, same]);
+
+  p.sandbox.window.MilpaLive.morph(existing, makeEl('section', {}, [child('a', '{"value":"new"}'), child('b', '{"value":"kept"}')]));
+
+  assert.deepEqual(changed.written, [['data-milpa-config', '{"value":"new"}'], ['x-data', 'milpaField']],
+    'Alpine re-reads a scope when x-data is written, and the new configuration is already there');
+  assert.deepEqual(same.written, []);
+});
+
+test('a component root whose declared configuration changed is replaced, not patched', async () => {
+  const { p, component, root } = applicationComponent();
+  const attributes = (config) => ({ 'x-data': 'milpaDataTable', 'data-milpa-config': config, 'data-milpa-component-id': 'task' });
+  const outcome = async (config) => {
+    const mounted = Object.assign(makeEl('div', attributes('{"page":1}')), { contains: () => false, querySelector: root.querySelector });
+    const incoming = makeEl('div', attributes(config));
+    const writes = [];
+    Object.defineProperty(mounted, 'outerHTML', { set(html) { writes.push(html); }, get: () => '' });
+    p.sandbox.document.createElement = () => ({ content: { firstElementChild: incoming, querySelector: (s) => (s.startsWith('script') ? null : incoming) } });
+    p.sandbox.document.querySelector = (s) => (s.includes('data-milpa-component-id') ? mounted : null);
+    p.sandbox.window.MilpaLive.transport = () => ({ status: 200, data: { html: '<div next/>', effects: [] } });
+    await component.act('sort', {});
+    return writes;
+  };
+  assert.deepEqual(await outcome('{"page":2}'), ['<div next/>'], 'Alpine mounts the new state');
+  assert.deepEqual(await outcome('{"page":1}'), [], 'the same configuration is morphed in place');
 });

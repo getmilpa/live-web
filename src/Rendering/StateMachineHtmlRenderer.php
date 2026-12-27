@@ -22,6 +22,7 @@ use Milpa\Live\Contracts\Rendering\ComponentRendererInterface;
 use Milpa\Live\Contracts\Rendering\TemplateRendererInterface;
 use Milpa\Live\Contracts\Transport\StateTransferCodecInterface;
 use Milpa\Live\Events\LiveEventEmitter;
+use Milpa\Live\Support\AlpineBinding;
 use Milpa\Live\Support\Html;
 use Milpa\Live\ValueObjects\RenderRequest;
 use Milpa\Live\ValueObjects\RenderResult;
@@ -100,8 +101,8 @@ final readonly class StateMachineHtmlRenderer implements ComponentRendererInterf
                             'class' => 'mui-card mui-card--compact mui-state-machine',
                             'data-milpa-component-id' => $state->componentId,
                             'data-milpa-state-name' => $current,
-                            'x-data' => 'milpaComponent(' . json_encode(['componentId' => $state->componentId], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . ')',
                         ],
+                        AlpineBinding::scope('milpaComponent'),
                     )),
                     'current' => $current,
                     'transitions' => $transitions,

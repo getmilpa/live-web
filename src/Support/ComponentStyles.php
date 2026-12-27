@@ -23,15 +23,21 @@ final class ComponentStyles
 {
     public const FILE = 'milpa-components.css';
 
-    /** Resolve only the shipped bundle, never a caller-provided filesystem path. */
+    /**
+     * The rules behind what the renderers print as data: grid columns and panel spans. {@see self::FILE}
+     * already carries them; serve this file only beside another build of the design system.
+     */
+    public const RUNTIME = 'milpa-live-web.css';
+
+    /** Resolve only the shipped stylesheets, never a caller-provided filesystem path. */
     public static function path(string $name = self::FILE): ?string
     {
-        return $name === self::FILE ? \dirname(__DIR__, 2) . '/resources/design/' . self::FILE : null;
+        return \in_array($name, [self::FILE, self::RUNTIME], true) ? \dirname(__DIR__, 2) . '/resources/design/' . $name : null;
     }
 
     /** The URL under the host's own asset mount. */
-    public static function url(string $prefix): string
+    public static function url(string $prefix, string $name = self::FILE): string
     {
-        return rtrim($prefix, '/') . '/' . self::FILE;
+        return rtrim($prefix, '/') . '/' . $name;
     }
 }

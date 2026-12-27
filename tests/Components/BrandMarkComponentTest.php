@@ -111,9 +111,11 @@ final class BrandMarkComponentTest extends TestCase
         $markup = $this->render('sown');
 
         self::assertSame(13, substr_count($markup, '<rect '));
-        self::assertStringContainsString('style="--i:0"', $markup);
-        self::assertStringContainsString('style="--i:12"', $markup);
         self::assertStringContainsString('var(--i)', $this->styles());
+        foreach (range(0, 12) as $i) {
+            self::assertSame(1, substr_count($markup, 'data-i="' . $i . '"'));
+            self::assertStringContainsString('rect[data-i="' . $i . '"] { --i: ' . $i . '; }', $this->styles());
+        }
     }
 
     /**

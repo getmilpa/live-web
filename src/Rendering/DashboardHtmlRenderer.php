@@ -23,6 +23,7 @@ use Milpa\Live\Contracts\Rendering\TemplateRendererInterface;
 use Milpa\Live\Contracts\Transport\StateTransferCodecInterface;
 use Milpa\Live\Events\LiveEventEmitter;
 use Milpa\Live\Rendering\ViewModel\DashboardViewModelFields;
+use Milpa\Live\Support\AlpineBinding;
 use Milpa\Live\Support\Html;
 use Milpa\Live\ValueObjects\RenderRequest;
 use Milpa\Live\ValueObjects\RenderResult;
@@ -148,9 +149,8 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
                 'class' => 'mui-shell',
                 'data-milpa-component-id' => $id,
                 'data-density' => (string) ($meta['density'] ?? 'comfortable'),
-                'x-data' => '{ navOpen: false }',
-                ':class' => "navOpen ? 'mui-shell--nav-open' : ''",
-            ])),
+                ':class' => 'navClass',
+            ], AlpineBinding::scope('milpaShellNav'))),
             'mainId' => $mainId,
             'childrenHtml' => $this->children($props),
         ]);
@@ -243,8 +243,8 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
                 'type' => 'button',
                 'aria-label' => $t['open_navigation'] ?? 'Open navigation',
                 'aria-controls' => $controls,
-                ':aria-expanded' => "navOpen ? 'true' : 'false'",
-                '@click' => 'navOpen = !navOpen',
+                ':aria-expanded' => 'navExpanded',
+                '@click' => 'toggleNav',
             ]),
             'eyebrowHtml' => $eyebrow !== '' ? '<span class="mui-badge mui-badge--accent">' . Html::escape($eyebrow) . '</span>' : '',
             'titleHtml' => $title !== '' ? '<span class="mui-kbd">' . Html::escape($title) . '</span>' : '',
@@ -267,14 +267,12 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
      */
     private function grid(string $id, string $stateEnvelope, array $meta, array $props, array $baseRoot): string
     {
-        $cols = max(1, (int) ($meta['columns'] ?? 3));
-
         return $this->templates->render('components/dashboard-grid.latte', [
             'componentId' => $id,
             'stateEnvelope' => $stateEnvelope,
             'rootAttrs' => Html::attrs(array_merge($baseRoot, [
                 'class' => 'mui-dashboard-grid',
-                'style' => 'display:grid;gap:var(--mui-space-4,1rem);grid-template-columns:repeat(' . $cols . ',minmax(0,1fr));--mui-grid-columns:' . $cols,
+                'data-milpa-columns' => self::sixths($meta['columns'] ?? 3),
                 'data-milpa-component-id' => $id,
             ])),
             'childrenHtml' => $this->children($props),
@@ -290,7 +288,6 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
     {
         $title = DashboardViewModelFields::string($meta, $props, 'title');
         $description = DashboardViewModelFields::string($meta, $props, 'description');
-        $span = max(1, (int) ($meta['span'] ?? 1));
         $header = [];
         if ($title !== '' || $description !== '') {
             $header[] = '<header class="mui-card__header">';
@@ -310,7 +307,7 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
             'stateEnvelope' => $stateEnvelope,
             'rootAttrs' => Html::attrs(array_merge($baseRoot, [
                 'class' => 'mui-card mui-card--compact',
-                'style' => 'grid-column:span ' . $span . ';--mui-panel-span:' . $span,
+                'data-milpa-span' => self::sixths($meta['span'] ?? 1),
                 'data-tone' => (string) ($meta['tone'] ?? 'default'),
                 'data-milpa-component-id' => $id,
             ])),
@@ -446,16 +443,20 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
                 continue;
             }
             $key = (string) ($column['key'] ?? '');
-            $encodedKey = json_encode($key, JSON_THROW_ON_ERROR);
-            $escapedKey = Html::escape($encodedKey);
             $alignClass = (string) ($column['align'] ?? 'left') === 'right' ? 'mui-table__num' : '';
             $header[] = sprintf(
-                '<th %s><button type="button" class="mui-table__sort" @click="sort(%s)">%s</button></th>',
+                '<th %s><button %s>%s</button></th>',
                 Html::attrs([
                     'class' => $alignClass !== '' ? $alignClass : null,
-                    ':aria-sort' => 'sortState(' . $encodedKey . ')',
+                    'data-milpa-column' => $key,
+                    ':aria-sort' => 'columnSort',
                 ]),
-                $escapedKey,
+                Html::attrs([
+                    'type' => 'button',
+                    'class' => 'mui-table__sort',
+                    'data-milpa-column' => $key,
+                    '@click' => 'sortColumn',
+                ]),
                 Html::escape((string) ($column['label'] ?? $key)),
             );
         }
@@ -466,17 +467,12 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
                 continue;
             }
             $rowId = (string) ($row['id'] ?? $index);
-            $encodedRowId = Html::escape(json_encode($rowId, JSON_THROW_ON_ERROR));
             $rowLabel = (string) ($row['label'] ?? $row['account'] ?? $row['name'] ?? $rowId);
-            $body[] = '<tr :aria-selected="isSelected(' . $encodedRowId . ') ? \'true\' : \'false\'">';
+            $body[] = '<tr data-milpa-row="' . Html::escape($rowId) . '" :aria-selected="ariaSelected">';
             if ($selectable) {
                 $body[] = '<td class="mui-table__check"><input class="mui-checkbox" type="checkbox" aria-label="'
                     . Html::escape(\sprintf($t['select_row'] ?? 'Select %s', $rowLabel))
-                    . '" :checked="isSelected('
-                    . $encodedRowId
-                    . ')" @change="toggleRow('
-                    . $encodedRowId
-                    . ')"></td>';
+                    . '" :checked="rowSelected" @change="toggleSelectedRow"></td>';
             }
             foreach ($columns as $column) {
                 if (!is_array($column)) {
@@ -509,9 +505,7 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
                 'aria-labelledby' => $captionId,
                 'tabindex' => '0',
                 'data-milpa-component-id' => $id,
-                'x-data' => 'milpaDataTable(' . json_encode($options, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . ')',
-                'x-init' => 'init()',
-            ])),
+            ], AlpineBinding::scope('milpaDataTable', $options))),
             'name' => $name,
             'captionId' => $captionId,
             'caption' => $caption,
@@ -526,6 +520,15 @@ final readonly class DashboardHtmlRenderer implements ComponentRendererInterface
     private function children(array $props): string
     {
         return trim((string) ($props['childrenHtml'] ?? ''));
+    }
+
+    /**
+     * A grid column count or a panel span, inside the six the runtime stylesheet has a rule for. The
+     * contracts clamp to the same range; this holds for a state that did not come from their `mount()`.
+     */
+    private static function sixths(mixed $value): int
+    {
+        return max(1, min(6, is_numeric($value) ? (int) $value : 1));
     }
 
     /**
