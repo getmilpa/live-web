@@ -121,7 +121,7 @@ $response = $endpoint->handle(new LiveHttpRequest(
 
 $response->status;             // 200
 $response->body['data'];       // ['items' => [['value' => 'milpa', ...]]]
-$response->body['html'];       // freshly rendered <input x-data="milpaAutocomplete(...)">…
+$response->body['html'];       // freshly rendered <div x-data="milpaAutocomplete" data-milpa-config="{…}">…
 $response->body['state'];      // a freshly signed <milpa-state> envelope for the next round-trip
 ```
 
@@ -167,10 +167,19 @@ not yet). When the guard implements `CsrfTokenLifetimeInterface`
 TTL left comes back refreshed as `csrfToken` in the OK response, and the remote runtime stores it into
 the boot for the next action.
 
+**Strict Content-Security-Policy.** Every shipped renderer and both runtimes work under `default-src 'self'` with
+no `'unsafe-inline'` (greenhouse `decisions/0675`). Markup names a registered factory and its methods;
+configuration, actions and payloads are JSON in attributes, which `Milpa\Live\Support\AlpineBinding` writes.
+`Milpa\Live\Support\StrictCspMarkup` names whatever a page still has that the policy would block. The vendored
+Alpine is still the standard build, which needs `'unsafe-eval'`; a later release replaces it with the CSP build,
+and markup of your own has to be ready by then: see **[docs/CSP-MIGRATION.md](docs/CSP-MIGRATION.md)**.
+
 **Shipped component styles.** `Milpa\Live\Support\ComponentStyles` resolves the CSS required by the
 HTML renderers without installing npm packages or a panel. Serve `ComponentStyles::path()` at
 `ComponentStyles::url($assetPrefix)` alongside `DesignTokens::urls($assetPrefix)`. The bundle makes no
-external font requests; `DesignTokens` supplies local fonts and their relative `fonts/` paths.
+external font requests; `DesignTokens` supplies local fonts and their relative `fonts/` paths. It ends with
+this package's own layout rules (`milpa-live-web.css`), which turn `data-milpa-columns` and `data-milpa-span` into
+a grid; serve that file alone (`ComponentStyles::RUNTIME`) beside another build of the design system.
 
 The bundle is generated from `@milpa/design` and records source-file hashes in
 `resources/design/milpa-components.source.json`. Maintainers regenerate it with
@@ -234,13 +243,21 @@ present. The remote runtime loads only missing URLs and contracts before inserti
 so a child first introduced by an action arrives with its CSS, script, and messages without loading any
 asset twice. Contract file paths remain server-side.
 
+A strict policy does not run bytes that arrive inline. A host that serves them as files merges
+`PageAssets::clientAssets($prefix)` into what it hands `LiveBoot::html()`, answers `PageAssets::files()` at that
+prefix, and gives it to the endpoint as `componentAssetsPrefix`; the wire then carries URLs.
+
 **The rules the runtime enforces.**
 
 - **No override.** `MilpaLive.register(name, factory)` throws when `name` is already bound — a
-  plugin never shadows another, nor a built-in (`milpaField`, `milpaCheckbox`, `milpaDataTable`).
+  plugin never shadows another, nor a built-in (`milpaField`, `milpaCheckbox`, `milpaDataTable`,
+  `milpaShellNav`).
   Before Alpine starts a registration is queued and flushed inside the runtime's own `alpine:init`,
   after the built-ins, in registration order; after Alpine has started it binds at once.
   `MilpaLive.registered(name)` answers whether a name is bound.
+- **Configuration is data.** A factory named without arguments (`x-data="chart"`) receives the JSON of its
+  element's `data-milpa-config` as its first argument. JSON that cannot be read is an error that names the
+  factory. When a render changes that JSON, the runtime mounts the element again with it.
 - **Double load.** A second copy of `milpa-live.js` warns (`runtime loaded twice; ignoring the
   second copy`) and returns; the first registry stands. A second copy of `milpa-live-remote.js` is
   refused the same way (it would replace `milpaDataTable` again and then throw half-applied).
@@ -279,7 +296,8 @@ cookie (`milpa_live_sid`) instead of the request body (app-runtime's reads the b
 The client contract is measured by execution: `npm test` (or
 `node --test 'tests/js/**/*.test.mjs'`, Node ≥ 22, nothing to install) loads the shipped files into a
 stub page and asserts the guards (both runtimes), the Alpine-first path, the queue order, the
-no-override error, the replace path and the CSRF refresh.
+no-override error, the replace path, the CSRF refresh and every name the renderers bind.
+`tests/browser` runs the same files in Chromium with inline code blocked (it needs Playwright).
 
 ### Tabs and disclosures
 
@@ -305,7 +323,7 @@ lets a user reopen a disclosure after the browser closed it when a sibling opene
 | `Milpa\Live\Rendering` | `AutocompleteHtmlRenderer`, `FormPrimitiveHtmlRenderer`, `DashboardHtmlRenderer`, `LatteTemplateRenderer`, `XhtmlComponentCompiler` |
 | `Milpa\Live\Effects` | `RenderEffect`, `DispatchEffect`, `StateEffect` — the declared cross-component effects |
 | `Milpa\Live\Adapters\Alpine` | `AlpineRuntimeAdapter` — the shipped `ClientRuntimeAdapterInterface` |
-| `Milpa\Live\Support` | `Html` (escaping helpers), `MilpaDesign` (design-system path resolution), `ClientRuntime` (the shipped client files) |
+| `Milpa\Live\Support` | `Html` (escaping helpers), `MilpaDesign` (design-system path resolution), `ClientRuntime` (the shipped client files), `AlpineBinding` (bindings without code in the markup), `StrictCspMarkup` (what a strict policy would block) |
 | `Milpa\Live\Contracts\*` | `Security`, `Rendering`, and `Transport` seams — `CsrfGuardInterface`, `CsrfTokenLifetimeInterface`, `StateSignerInterface`, `NonceStoreInterface`, `StateTransferCodecInterface`, `ComponentRendererInterface`, `MarkupCompilerInterface`, `TemplateRendererInterface`, `CorsPolicyInterface`, `InteractionAuthorizerInterface`, `TokenVerifierInterface` |
 | `Milpa\Live\ValueObjects` | `StateSignature`, `AuthorizationResult`, `CorsDecision` |
 
@@ -350,10 +368,19 @@ Milpa is designed, built, and maintained by **[Rodrigo Vicente - TeamX Agency](h
 
 ## Actions for custom components
 
-The remote runtime registers `milpaComponent({componentId})`. A custom renderer can use
-`x-data="milpaComponent({componentId: 'task-1'})"` on its component root and
-`@click="act('toggle', {})"` on a button. Supply the normal signed `data-milpa-state` envelope
-and a page `LiveBoot`, just as for the built-in remote renderers.
+The remote runtime registers `milpaComponent`. A custom renderer names it on its component root, which
+already carries the id, and declares each action on the control that sends it:
+
+```html
+<section data-milpa-component-id="task-1" x-data="milpaComponent">
+  <button @click="dispatchAction" data-milpa-action="toggle" data-milpa-payload='{"done":true}' :disabled="busy">Done</button>
+  <form @submit.prevent="dispatchAction" data-milpa-action="rename"><input name="title"></form>
+</section>
+```
+
+A form adds its fields to the declared payload and never overwrites it. From PHP,
+`Html::attrs(AlpineBinding::action('toggle', ['done' => true]))` writes the attributes. Supply the normal signed
+`data-milpa-state` envelope and a page `LiveBoot`, just as for the built-in remote renderers.
 
 `act(action, payload)` returns a promise, exposes `busy` and `error`, suppresses concurrent
 submissions from that instance, and uses the existing transport for CSRF rotation, signed state
