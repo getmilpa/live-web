@@ -5,7 +5,7 @@
     "source": "https://github.com/getmilpa/milpa-design",
     "sha256": {
         "motion/milpa-motion.css": "ef74d9dae894b06df5f45d1a534227f502c11d39dc725da8163b10e76f6d3e2c",
-        "primitives/milpa-primitives.css": "108aa68b815a49023aab051dcd8462b655b798431eca4dca2461f6897021c1b8",
+        "primitives/milpa-primitives.css": "cf6287b7565fd49150eb904984deaa0eb7932097e2ef34f469072a51558028a4",
         "components/milpa-components.css": "f84a40730445f8108032df6afced4ce90147fbd2127e7a0d1f3d5b6fdc87bf62",
         "artifacts/milpa-artifacts.css": "efc82542863fed43a82dd4fc8a9466e7ff5cb8bfb978d8b19d6c18daaccabbbd",
         "layouts/milpa-layouts.css": "2e5f701a6ef6c7cb56fbd776a40c2172ee4b4c612adc7a46f6fe276f01cc81e3"
