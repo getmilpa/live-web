@@ -115,7 +115,7 @@ final class StrictCspMarkup
         }
         $value = trim($value);
         if ($value === '') {
-            return $name !== 'x-data'; // a bare listener is only its modifiers; a bare scope is an object literal
+            return preg_match('~^(?:@|x-on:)~', $name) === 1; // a bare listener is only its modifiers; the rest read a value
         }
         $pattern = $name === 'x-for' ? '(?:\w+|\(\s*\w+(?:\s*,\s*\w+)*\s*\))\s+(?:in|of)\s+' . self::PATH : self::PATH;
 

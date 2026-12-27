@@ -273,6 +273,17 @@ test('a form dispatches its fields, and what the server declared is not overwrit
   assert.deepEqual(plain([sent[0].action, sent[0].payload]), ['save', { title: 'One', id: 7 }]);
 });
 
+test('a form of an XHTML document, whose tag name is lower case, sends its fields too', async () => {
+  class FormData {
+    constructor(form) { this.form = form; }
+    [Symbol.iterator]() { return Object.entries(this.form.fields)[Symbol.iterator](); }
+  }
+  const { factories, sent } = runtime({ sandbox: { FormData } });
+  const component = withRoot(factories.milpaComponent({ componentId: 'task' }));
+  await evaluate(component, 'dispatchAction', { el: element({ 'data-milpa-action': 'save' }, { tagName: 'form', fields: { title: 'One' } }), event: {} });
+  assert.deepEqual(plain(sent[0].payload), { title: 'One' });
+});
+
 test('an action that cannot be read is refused before anything is sent', () => {
   const { factories, sent } = runtime();
   const component = withRoot(factories.milpaComponent({ componentId: 'task' }));

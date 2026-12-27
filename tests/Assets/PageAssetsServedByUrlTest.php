@@ -111,6 +111,14 @@ final class PageAssetsServedByUrlTest extends TestCase
         self::assertMatchesRegularExpression('~^[a-z0-9-]+\.[0-9a-f]{12}\.css$~', (string) array_key_first($assets->files()));
     }
 
+    /** Without a letter or a digit of its own it would be `.hash.css`, a hidden file many servers do not serve. */
+    public function testAComponentNamedInAnotherAlphabetStillHasAFileName(): void
+    {
+        $assets = new PageAssets(components: ['таблица@1' => ['styles' => 'a{}', 'scripts' => [], 'messages' => []]]);
+
+        self::assertMatchesRegularExpression('~^component\.[0-9a-f]{12}\.css$~', (string) array_key_first($assets->files()));
+    }
+
     public function testALiveResponseCarriesUrlsInsteadOfBytesAndKeepsTheWords(): void
     {
         $assets = new PageAssets(components: [

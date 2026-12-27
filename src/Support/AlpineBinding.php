@@ -26,7 +26,7 @@ namespace Milpa\Live\Support;
  */
 final class AlpineBinding
 {
-    private const int JSON = \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE;
+    private const int JSON = \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_HEX_TAG;
 
     /**
      * An element's scope: `x-data="milpaDataTable" data-milpa-config="{…}"`. `MilpaLive.register()` hands the
@@ -62,13 +62,20 @@ final class AlpineBinding
      *
      * @return array<string, string>
      *
-     * @throws \InvalidArgumentException when `$name` is empty
+     * @throws \InvalidArgumentException when `$name` is empty or `$on` is not an event with its modifiers
      * @throws \JsonException            when `$payload` cannot be written as JSON
      */
     public static function action(string $name, array $payload = [], string $on = 'click'): array
     {
         if ($name === '') {
             throw new \InvalidArgumentException('An action has a name.');
+        }
+        // It ends in an attribute's name, where escaping does not stop a space, a slash or `=` from starting another one.
+        if (preg_match('/^[A-Za-z][A-Za-z0-9:._-]*$/D', $on) !== 1) {
+            throw new \InvalidArgumentException(\sprintf(
+                'An action listens to an event with its modifiers, such as submit.prevent: %s',
+                json_encode($on, \JSON_INVALID_UTF8_SUBSTITUTE),
+            ));
         }
 
         return ['data-milpa-action' => $name] + self::json('data-milpa-payload', $payload) + ['@' . $on => 'dispatchAction'];

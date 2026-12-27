@@ -20,6 +20,7 @@ use Milpa\Live\Support\Html;
 use Milpa\Live\Support\StrictCspMarkup;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(AlpineBinding::class)]
@@ -90,6 +91,54 @@ final class AlpineBindingTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
 
         AlpineBinding::action('');
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function notEvents(): iterable
+    {
+        yield 'nothing' => [''];
+        yield 'a second attribute' => ['click onfocus'];
+        yield 'an attribute with its value' => ['click=x autofocus onfocus'];
+        yield 'a tab' => ["click\tonfocus"];
+        yield 'a trailing newline' => ["click\n"];
+        yield 'the end of the tag' => ['click>'];
+        yield 'another attribute of the same tag' => ['click/onfocus'];
+        yield 'its own prefix' => ['@click'];
+        yield 'only a modifier' => ['.prevent'];
+    }
+
+    /**
+     * The event is part of an attribute's name, and escaping covers values: a space, a slash or `=` there
+     * would write a second attribute.
+     */
+    #[DataProvider('notEvents')]
+    public function testOnlyAnEventCanBeListenedTo(string $on): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('event');
+
+        AlpineBinding::action('open', on: $on);
+    }
+
+    #[TestWith(['click'])]
+    #[TestWith(['submit.prevent'])]
+    #[TestWith(['input.debounce.150ms'])]
+    #[TestWith(['keydown.ctrl.enter'])]
+    #[TestWith(['milpa:row-selected.window'])]
+    #[TestWith(['row_moved'])]
+    public function testAnEventKeepsItsNameAndItsModifiers(string $on): void
+    {
+        self::assertSame('dispatchAction', AlpineBinding::action('open', on: $on)['@' . $on] ?? null);
+    }
+
+    /** Whoever writes the attribute without escaping it still cannot end a script or open a tag from the data. */
+    public function testDataCarriesNoTag(): void
+    {
+        $config = AlpineBinding::scope('milpaField', ['value' => '</script><b>'])['data-milpa-config'];
+
+        self::assertStringNotContainsString('<', $config);
+        self::assertStringNotContainsString('>', $config);
+        self::assertSame(['value' => '</script><b>'], json_decode($config, true));
     }
 
     /** A configuration that cannot be written is an error here, not a component that mounts empty. */

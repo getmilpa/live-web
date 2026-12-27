@@ -226,6 +226,26 @@ test('style bytes are adopted as a stylesheet object where the browser has them,
   assert.match(s.document.adoptedStyleSheets[1].css, /todo-item/);
 });
 
+test('a browser that refuses the stylesheet object gets the element, and the response is still applied', async () => {
+  for (const refuses of [
+    class { constructor() { throw new TypeError('Illegal constructor'); } },
+    class { replaceSync() { throw new Error('NotAllowedError'); } },
+  ]) {
+    const s = scene();
+    s.document.adoptedStyleSheets = [];
+    s.sandbox.CSSStyleSheet = refuses;
+    s.sandbox.window.MilpaLive.transport = () => response();
+    const component = s.factory({ componentId: 'todo' });
+    component.$root = s.first.root;
+
+    await component.act('add', { title: 'One' });
+
+    assert.equal(s.document.adoptedStyleSheets.length, 0);
+    assert.match(s.appended.find((node) => node.tagName === 'STYLE').textContent, /todo-item/);
+    assert.equal(s.first.root.removed, true);
+  }
+});
+
 test('component replacement destroys the old Alpine tree and restores the active field and selection', async () => {
   const s = scene();
   s.sandbox.window.MilpaLive.transport = () => response();

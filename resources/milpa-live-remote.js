@@ -225,14 +225,17 @@
   }
 
   // A stylesheet object is not inline style, so a strict `style-src 'self'` allows it. A browser without
-  // constructable stylesheets gets the element, which that policy blocks: serve the contracts by URL there.
+  // constructable stylesheets, or that refuses this one, gets the element, which that policy blocks: serve the
+  // contracts by URL there.
   function installStyleBytes(css, key, target) {
     if (!css) { return; }
     if (typeof CSSStyleSheet === 'function' && document.adoptedStyleSheets) {
-      var sheet = new CSSStyleSheet();
-      sheet.replaceSync(css);
-      document.adoptedStyleSheets = Array.from(document.adoptedStyleSheets).concat([sheet]);
-      return;
+      try {
+        var sheet = new CSSStyleSheet();
+        sheet.replaceSync(css);
+        document.adoptedStyleSheets = Array.from(document.adoptedStyleSheets).concat([sheet]);
+        return;
+      } catch (e) { /* the element below */ }
     }
     appendInline('style', css, key, target);
   }
@@ -819,7 +822,7 @@
   // server declared.
   function declaredPayload(el) {
     var payload = bindings.declaredJson(el, 'data-milpa-payload', 'dispatchAction') || {};
-    return el.tagName === 'FORM' ? Object.assign(Object.fromEntries(new FormData(el)), payload) : payload;
+    return String(el.tagName).toUpperCase() === 'FORM' ? Object.assign(Object.fromEntries(new FormData(el)), payload) : payload;
   }
 
   // `@click="dispatchAction" data-milpa-action="open" data-milpa-payload='{"id":7}'`, or on a form

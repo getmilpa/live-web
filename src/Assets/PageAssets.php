@@ -169,6 +169,7 @@ final readonly class PageAssets
     private static function filesOf(string $key, array $component): array
     {
         $slug = trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower(explode('@', $key, 2)[0])), '-');
+        $slug = $slug !== '' ? $slug : 'component';
         $file = static fn (string $body, string $extension, string $type): array => trim($body) === ''
             ? []
             : [$slug . '.' . substr(hash('sha256', $body), 0, 12) . '.' . $extension => ['type' => $type, 'body' => $body]];

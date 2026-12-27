@@ -42,6 +42,9 @@ final class StrictCspMarkupTest extends TestCase
         yield 'object literal' => ['<div x-data="{ open: false }"></div>', 'x-data="{ open: false }"'];
         yield 'factory call' => ['<div x-data="milpaField({})"></div>', 'x-data="milpaField({})"'];
         yield 'scope without a name' => ['<div x-data></div>', 'x-data=""'];
+        yield 'nothing to show by' => ['<b x-show=""></b>', 'x-show=""'];
+        yield 'a binding of nothing' => ['<b :title></b>', ':title=""'];
+        yield 'a model of nothing' => ['<input x-model="">', 'x-model=""'];
         yield 'argument' => ['<b @click="act(\'x\')"></b>', '@click="act(\'x\')"'];
         yield 'escaped argument' => ['<b @click="sort(&quot;a&quot;)"></b>', '@click="sort("a")"'];
         yield 'operator' => ['<b x-bind:hidden="!error"></b>', 'x-bind:hidden="!error"'];
@@ -73,7 +76,7 @@ final class StrictCspMarkupTest extends TestCase
         yield 'signed state' => ['<script type="application/milpa+xhtml" data-milpa-state="a"><milpa-state x-data="{ a: 1 }"/></script>'];
         yield 'external stylesheet' => ['<link rel="stylesheet" href="/a.css">'];
         yield 'names, paths and loops' => ['<div x-data="milpaField" data-milpa-config="{&quot;style&quot;:&quot;a=b&quot;}" @input.debounce.150ms="search" x-text="item.label" x-show="$store.milpa.open"><template x-for="(item, index) in page.items" :key="item.id"></template></div>'];
-        yield 'directives that take no expression' => ['<p x-cloak x-ignore x-ref="title" x-transition:enter="fade in" @click.prevent></p>'];
+        yield 'directives that take no expression' => ['<p x-cloak x-ignore x-ref="title" x-transition:enter="fade in" @click.prevent x-on:submit.stop=""></p>'];
         yield 'lookalikes' => ['<p data-style="a" title="style=&quot;x&quot; onclick=&quot;y&quot;">style="a" onclick="b"</p><!-- <style>a</style> -->'];
         yield 'width as a presentation attribute' => ['<svg width="42%"></svg>'];
     }
