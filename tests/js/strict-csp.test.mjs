@@ -90,6 +90,20 @@ test('no script of this package evaluates a string as code', () => {
   assert.match('Object.getPrototypeOf(async function(){}).constructor', evaluatesStrings, 'the pattern sees that route too');
 });
 
+// Asked by execution, not by text: the official CSP build still CONTAINS the standard evaluator and
+// replaces it on its last line, so a search cannot tell the two builds apart. Switching code generation
+// off is what the header does.
+test('the vendored Alpine interprets bindings with code generation switched off', () => {
+  const sandbox = { queueMicrotask() {}, MutationObserver: class {}, console: { warn() {} }, document: { addEventListener() {}, createElement: () => ({}) }, Element: class {}, setTimeout() {} };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox, noCodeGeneration);
+  assert.throws(() => vm.runInContext('new Function("return 1")', sandbox), /Code generation from strings disallowed/);
+  vm.runInContext(readFileSync(path.join(resources, 'vendor/alpine.min.js'), 'utf8'), sandbox);
+
+  const el = { _x_dataStack: [{ open: true, item: { label: 'Acme' }, shown() { return this.open ? 'yes' : 'no'; } }] };
+  assert.deepEqual(['open', 'item.label', 'shown'].map((expression) => sandbox.Alpine.evaluate(el, expression)), [true, 'Acme', 'yes']);
+});
+
 test('every name a renderer binds is one its factory answers to', () => {
   const { factories } = runtime();
   const scope = { item: { label: 'Acme', value: 'acme' }, index: 0, rowId: 'r-1' };

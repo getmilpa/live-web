@@ -65,4 +65,18 @@ final class ClientRuntimeTest extends TestCase
         self::assertSame('application/javascript; charset=utf-8', ClientRuntime::contentType());
         self::assertStringContainsString(ClientRuntime::ALPINE_VERSION, (string) file_get_contents(\dirname(__DIR__, 2) . '/resources/vendor/README.md'));
     }
+
+    /** The bytes are the ones the README names, so an update that forgot either half is red. */
+    public function testTheVendoredAlpineIsTheFileItsReadmeDeclares(): void
+    {
+        $readme = (string) file_get_contents(\dirname(__DIR__, 2) . '/resources/vendor/README.md');
+
+        self::assertSame('csp', ClientRuntime::ALPINE_BUILD);
+        self::assertStringContainsString('`' . hash_file('sha256', (string) ClientRuntime::path(ClientRuntime::ALPINE)) . '`', $readme);
+        self::assertStringContainsString(
+            '`https://cdn.jsdelivr.net/npm/@alpinejs/' . ClientRuntime::ALPINE_BUILD . '@' . ClientRuntime::ALPINE_VERSION . '/dist/cdn.min.js`',
+            $readme,
+        );
+        self::assertStringContainsString('MIT', $readme);
+    }
 }

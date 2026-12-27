@@ -19,10 +19,10 @@ namespace Milpa\Live\Support;
  * The attributes that bind markup to a registered client factory without writing code into it
  * (greenhouse decisions/0675).
  *
- * Under a strict policy only Alpine's CSP build runs: it reads an expression as a name and evaluates nothing.
- * So a renderer names the factory and the method, and everything else — configuration, action, payload — is
- * JSON in an attribute, which the client reads as data. The standard build reads the same markup. Pass the
- * result through {@see Html::attrs()}, which escapes it.
+ * The vendored Alpine is its CSP build: it reads an expression as a name and evaluates nothing. So a
+ * renderer names the factory and the method, and everything else — configuration, action, payload — is JSON
+ * in an attribute, which the client reads as data. Pass the result through {@see Html::attrs()}, which
+ * escapes it.
  */
 final class AlpineBinding
 {

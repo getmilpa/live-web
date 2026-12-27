@@ -1,25 +1,21 @@
 # Moving a house to a strict Content-Security-Policy
 
-The renderers and runtimes of `milpa/live-web` work under this header, with no `'unsafe-inline'` and no
-`'unsafe-eval'`:
+`milpa/live-web` renders and runs under this header, with no `'unsafe-inline'` and no `'unsafe-eval'`:
 
 ```http
 Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'self'
 ```
 
-The vendored Alpine does not yet: see the next section. This guide is for a house that already has its own pages, factories and renderers. A house that only
+This guide is for a house that already has its own pages, factories and renderers. A house that only
 composes the shipped components has nothing to rewrite: read [What a host has to serve](#what-a-host-has-to-serve)
 and [Turning the header on](#turning-the-header-on).
 
 ## What changes when you update the package
 
-**The expressions you wrote keep working.** The vendored `alpine.min.js` is still the standard build. Only the
-markup and the runtimes of this package changed, and [a host has a few files to check](#what-a-host-has-to-serve).
-
-**A later release replaces that file with Alpine's CSP build, with or without the header.** The file will keep its
-name, its version and its URL, but that build does not evaluate expressions. It reads each one as a property
-path — `open`, `item.label`, `$store.cart.total` — and calls the value when it is a function. For anything
-else it prints a warning in the console and the binding does nothing:
+**The vendored Alpine is now its CSP build, with or without the header.** It keeps its name
+(`alpine.min.js`), its version and its URL, but it does not evaluate expressions. It reads each one as a
+property path — `open`, `item.label`, `$store.cart.total` — and calls the value when it is a function. For
+anything else it prints a warning in the console and the binding does nothing:
 
 | Works | Does not |
 |---|---|
@@ -29,16 +25,15 @@ else it prints a warning in the console and the binding does nothing:
 | `x-text="item.label"` | `x-text="'#' + item.id"`, `x-text="$store.cart['total']"` |
 | `x-for="item in items"` | `x-for="item in items.filter(visible)"` |
 
-Migrate your own markup before that release. The runtimes and every shipped renderer work with both builds, so a
-page that is ready can use the CSP build today. Serve
-`https://cdn.jsdelivr.net/npm/@alpinejs/csp@3.14.3/dist/cdn.min.js` from your own origin and name it:
+If you cannot migrate in the same change, serve the standard build yourself. The runtimes and every shipped
+renderer work with both builds:
 
 ```php
-$urls = [ClientRuntime::ALPINE => '/assets/alpine-csp.js'] + ClientRuntime::defaultUrls();
+$urls = [ClientRuntime::ALPINE => '/assets/alpine-standard.js'] + ClientRuntime::defaultUrls();
 echo $boot->html($urls, $assets);
 ```
 
-A page with the standard build needs `script-src 'self' 'unsafe-eval'`: without it, no binding runs.
+That page needs `script-src 'self' 'unsafe-eval'` until you finish.
 
 ## Finding what is left
 
@@ -311,7 +306,8 @@ listeners. `x-init="init()"` disappears: Alpine already calls the `init()` of a 
 ## What a host has to serve
 
 - **The three runtime files** at the URLs it already uses. Their content changed under the same names. If you
-  serve them with a long `max-age`, change the URLs: new markup does not work with the old runtimes.
+  serve them with a long `max-age`, change the URLs: an old `alpine.min.js` with new markup works, but new
+  runtimes mixed with old ones do not.
 - **`milpa-live.js` on every page with a `dashboard-shell`.** Its navigation used to be an expression and is now
   the `milpaShellNav` factory of that file.
 - **The layout rules** of the grid and the panel. `ComponentStyles::path()` (`milpa-components.css`) already has

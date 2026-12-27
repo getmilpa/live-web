@@ -23,6 +23,10 @@ namespace Milpa\Live\Support;
  * network), the REMOTE runtime (`milpa-live-remote.js`: takes declared actions to the LiveEndpoint
  * and applies the answer), and Alpine.js (vendored, MIT — see resources/vendor/README.md). A host
  * that mounts the live routes serves these three files; it never inlines or rewrites them.
+ *
+ * The three run under a policy with no `'unsafe-inline'` and no `'unsafe-eval'` (greenhouse
+ * decisions/0675): the vendored Alpine is the CSP build, which interprets a binding as a name instead of
+ * evaluating it. docs/CSP-MIGRATION.md is the way there for markup written for the standard build.
  */
 final class ClientRuntime
 {
@@ -34,6 +38,9 @@ final class ClientRuntime
 
     /** The Alpine.js version vendored under resources/vendor (bump with the file). */
     public const ALPINE_VERSION = '3.14.3';
+
+    /** The Alpine.js build vendored: `@alpinejs/csp`, which never evaluates a string as code. */
+    public const ALPINE_BUILD = 'csp';
 
     /** The absolute path of a shipped file, or null when `$name` is not one of the three. */
     public static function path(string $name): ?string

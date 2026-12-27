@@ -38,10 +38,10 @@
  * register()) → plugin modules (register()) → alpine.min.js (starts: store, computed, built-ins, then the
  * queue in registration order).
  *
- * Strict CSP (greenhouse decisions/0675): under `script-src 'self'` only Alpine's CSP build runs, and it never
- * evaluates a string as code. It reads an expression as a property path — `open`, `item.label` — and calls
- * what it finds; arguments, operators and literals are not interpretable. Markup therefore NAMES what it
- * binds, which works with either build, and says the rest on the element:
+ * Strict CSP (greenhouse decisions/0675): the vendored Alpine is the CSP build, which never evaluates a
+ * string as code. It reads an expression as a property path — `open`, `item.label` — and calls what it
+ * finds; arguments, operators and literals are not interpretable. Markup therefore NAMES what it binds,
+ * and says the rest on the element:
  *   - `x-data="milpaField" data-milpa-config='{"componentId":"title"}'` — a factory named without arguments
  *     receives that JSON as its first argument. register() does it for every factory, a plugin's included.
  *   - `@click="sortColumn" data-milpa-column="total"` — an argument is an attribute the method reads.
