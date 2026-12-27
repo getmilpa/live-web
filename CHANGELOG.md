@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.0](https://github.com/getmilpa/live-web/compare/v0.35.0...v0.36.0) (2026-12-27)
+
+
+### Features
+
+* **web:** add deterministic HeadComposer, PublicPage mode, and badge CSS sync ([b4d1793](https://github.com/getmilpa/live-web/commit/b4d1793882e2e6d38309a5f56a3112df1c68498f))
+
 ## [0.35.0](https://github.com/getmilpa/live-web/compare/v0.34.4...v0.35.0) (2026-12-22)
 
 
